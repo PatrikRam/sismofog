@@ -1,5 +1,4 @@
 import logging
-
 import paho.mqtt.client as mqtt
 
 from config import (
@@ -9,6 +8,7 @@ from config import (
     MQTT_PORT,
     MQTT_TOPIC,
 )
+from consenso import ConsensusDetector
 from receptor import ValidationError, parse_message
 from sta_lta import StaLtaManager
 
@@ -20,11 +20,15 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 detector_manager = StaLtaManager()
+consensus_detector = ConsensusDetector()
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
     if reason_code == 0:
         logger.info("Connected to MQTT broker")
+
+        detector_manager.reset()
+        consensus_detector.reset()
 
         client.subscribe(MQTT_TOPIC)
 
@@ -82,6 +86,32 @@ def on_message(client, userdata, message):
                 result.device_id,
                 result.timestamp_ns,
                 result.ratio,
+            )
+
+        consensus = consensus_detector.process(result)
+
+        if consensus.confirmed:
+            logger.info(
+                "CONSENSUS CONFIRMED | "
+                "Devices: %s | "
+                "Start: %d | "
+                "PGA: %.6f | R max: %.3f",
+                ", ".join(consensus.devices),
+                consensus.start_timestamp_ns,
+                consensus.pga_max,
+                consensus.r_max,
+            )
+
+        elif consensus.ended:
+            logger.info(
+                "CONSENSUS ENDED | "
+                "Devices: %s | "
+                "Duration: %.3f s | "
+                "PGA max: %.6f | R max: %.3f",
+                ", ".join(consensus.devices),
+                consensus.duration_seconds,
+                consensus.pga_max,
+                consensus.r_max,
             )
 
 

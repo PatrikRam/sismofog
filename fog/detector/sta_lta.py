@@ -2,7 +2,6 @@ from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
-
 from config import (
     LTA_SAMPLES,
     STA_LTA_EPSILON,
