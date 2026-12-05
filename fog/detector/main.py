@@ -1,15 +1,19 @@
 import logging
 import signal
+import time
 
 import paho.mqtt.client as mqtt
 from config import (
+    DEVICE_TIMEOUT_NS,
+    MONITOR_INTERVAL_SECONDS,
     MQTT_CLIENT_ID,
     MQTT_HOST,
+    MQTT_INPUT_TOPICS,
     MQTT_KEEPALIVE,
     MQTT_PORT,
-    MQTT_TOPIC,
 )
-from consenso import ConsensusDetector
+from consenso import ConsensusDetector, ConsensusResult
+from deduplicacion import SampleDeduplicator
 from eventos import EventPublisher
 from receptor import ValidationError, parse_message
 from sta_lta import StaLtaManager
@@ -21,24 +25,159 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-detector_manager = StaLtaManager()
+# Detector components
+sta_lta_manager = StaLtaManager()
 consensus_detector = ConsensusDetector()
 event_publisher = EventPublisher()
+deduplicator = SampleDeduplicator()
 
 
-def on_connect(client, userdata, flags, reason_code, properties):
-    if reason_code == 0:
-        logger.info("Connected to MQTT broker")
+# Device state
+sample_counts: dict[tuple[str, str], int] = {}
+device_sources: dict[str, str] = {}
+last_seen: dict[str, int] = {}
 
-        detector_manager.reset()
-        consensus_detector.reset()
-        event_publisher.reset()
+# Application state
+running = True
 
-        client.subscribe(MQTT_TOPIC)
 
-        logger.info("Subscribed to topic: %s", MQTT_TOPIC)
+def reset_detector_state():
+    sta_lta_manager.reset()
+    consensus_detector.reset()
+    event_publisher.reset()
+    deduplicator.reset()
+
+    sample_counts.clear()
+    device_sources.clear()
+    last_seen.clear()
+
+
+def handle_consensus_result(
+    client: mqtt.Client,
+    result: ConsensusResult,
+):
+    if result.confirmed:
+        logger.info(
+            "CONSENSUS CONFIRMED | Devices: %s | "
+            "Timestamp: %s | PGA: %.6f | R max: %.3f",
+            ", ".join(result.devices),
+            result.start_timestamp_ns,
+            result.pga_max,
+            result.r_max,
+        )
+
+    elif result.ended:
+        logger.info(
+            "CONSENSUS ENDED | Devices: %s | "
+            "Duration: %.3f s | PGA: %.6f | "
+            "R max: %.3f | Interrupted: %s",
+            ", ".join(result.devices),
+            result.duration_seconds,
+            result.pga_max,
+            result.r_max,
+            result.interrupted,
+        )
+
+    event_publisher.process(client, result)
+
+
+def monitor_devices(client: mqtt.Client):
+    current_time_ns = time.monotonic_ns()
+
+    expired_devices = [
+        device_id
+        for device_id, timestamp_ns in last_seen.items()
+        if current_time_ns - timestamp_ns >= DEVICE_TIMEOUT_NS
+    ]
+
+    for device_id in expired_devices:
+        last_timestamp_ns = last_seen.pop(device_id)
+
+        elapsed_seconds = (
+            current_time_ns - last_timestamp_ns
+        ) / 1_000_000_000
+
+        logger.warning(
+            "DEVICE TIMEOUT | Device: %s | "
+            "Inactive for: %.3f s",
+            device_id,
+            elapsed_seconds,
+        )
+
+        # Remove the device from the consensus
+        result = consensus_detector.remove_device(
+            device_id=device_id,
+            timestamp_ns=time.time_ns(),
+            monotonic_ns=current_time_ns,
+        )
+
+        handle_consensus_result(client, result)
+
+        # Reset device detection state
+        sta_lta_manager.remove_device(device_id)
+        deduplicator.remove_device(device_id)
+
+        # Release the device source
+        device_sources.pop(device_id, None)
+
+        # Remove sample counters
+        for key in list(sample_counts):
+            if key[1] == device_id:
+                del sample_counts[key]
+
+        logger.info(
+            "DEVICE STATE RESET | Device: %s",
+            device_id,
+        )
+
+
+def on_connect(
+    client,
+    userdata,
+    flags,
+    reason_code,
+    properties,
+):
+    if reason_code.is_failure:
+        logger.error(
+            "MQTT connection failed: %s",
+            reason_code,
+        )
+        return
+
+    logger.info(
+        "Connected to MQTT broker at %s:%s",
+        MQTT_HOST,
+        MQTT_PORT,
+    )
+
+    reset_detector_state()
+
+    for topic in MQTT_INPUT_TOPICS:
+        client.subscribe(topic, qos=0)
+
+        logger.info(
+            "Subscribed to topic: %s",
+            topic,
+        )
+
+
+def on_disconnect(
+    client,
+    userdata,
+    disconnect_flags,
+    reason_code,
+    properties,
+):
+    if reason_code.is_failure:
+        logger.warning(
+            "MQTT connection lost: %s",
+            reason_code,
+        )
     else:
-        logger.error("Connection failed: %s", reason_code)
+        logger.info(
+            "Disconnected from MQTT broker"
+        )
 
 
 def on_publish(
@@ -50,7 +189,8 @@ def on_publish(
 ):
     if reason_code.is_failure:
         logger.error(
-            "MQTT publication rejected | MID: %s | Reason: %s",
+            "MQTT publication rejected | "
+            "MID: %s | Reason: %s",
             mid,
             reason_code,
         )
@@ -62,10 +202,17 @@ def on_publish(
 
 
 def on_message(client, userdata, message):
+    if message.retain:
+        logger.debug(
+            "Ignoring retained message | Topic: %s",
+            message.topic,
+        )
+        return
+
     try:
         samples = parse_message(
-            topic=message.topic,
-            payload=message.payload,
+            message.topic,
+            message.payload,
         )
 
     except ValidationError as exc:
@@ -77,75 +224,137 @@ def on_message(client, userdata, message):
         return
 
     for sample in samples:
-        result = detector_manager.process(sample)
+        device_id = sample.device_id
+        source = sample.source
+
+        previous_source = device_sources.get(device_id)
+
+        # Prevent mixing different sources for the same device
+        if (
+            previous_source is not None
+            and previous_source != source
+        ):
+            logger.debug(
+                "Ignoring conflicting source | "
+                "Device: %s | Source: %s",
+                device_id,
+                source,
+            )
+            continue
+
+        if deduplicator.is_duplicate(sample):
+            duplicates = deduplicator.total_duplicates
+
+            if duplicates == 1 or duplicates % 50 == 0:
+                logger.info(
+                    "DUPLICATE SAMPLE | Device: %s | "
+                    "Source: %s | Total duplicates: %d",
+                    device_id,
+                    source,
+                    duplicates,
+                )
+
+            continue
+
+        # Register newly connected devices
+        if device_id not in last_seen:
+            logger.info(
+                "DEVICE CONNECTED | Device: %s | Source: %s",
+                device_id,
+                source,
+            )
+
+        device_sources[device_id] = source
+
+        last_seen[device_id] = (
+            sample.received_monotonic_ns
+            if sample.received_monotonic_ns is not None
+            else time.monotonic_ns()
+        )
+
+        # Count accepted samples
+        key = (source, device_id)
+
+        sample_counts[key] = sample_counts.get(key, 0) + 1
+
+        count = sample_counts[key]
+
+        if count == 1 or count % 250 == 0:
+            logger.info(
+                "SAMPLE RECEIVED | Source: %s | "
+                "Device: %s | Count: %d | "
+                "X: %.6f | Y: %.6f | Z: %.6f | "
+                "Magnitude: %.6f",
+                source,
+                device_id,
+                count,
+                sample.x,
+                sample.y,
+                sample.z,
+                sample.magnitude,
+            )
+
+        # Individual vibration detection
+        result = sta_lta_manager.process(sample)
 
         logger.debug(
-            "STA/LTA | Device: %s | "
-            "Magnitude: %.6f | "
-            "STA: %.6f | LTA: %.6f | "
-            "Ratio: %.3f | Ready: %s | Active: %s",
-            result.device_id,
-            result.magnitude,
+            "STA/LTA | Device: %s | Ready: %s | "
+            "STA: %.6f | LTA: %.6f | Ratio: %.3f",
+            device_id,
+            result.ready,
             result.sta,
             result.lta,
             result.ratio,
-            result.ready,
-            result.active,
         )
+
+        if result.interrupted:
+            logger.warning(
+                "DETECTION INTERRUPTED | Device: %s",
+                device_id,
+            )
 
         if result.triggered:
             logger.info(
                 "Vibration detected | Device: %s | "
-                "Timestamp: %d | Ratio: %.3f | "
+                "Timestamp: %s | Ratio: %.3f | "
                 "Magnitude: %.6f",
-                result.device_id,
+                device_id,
                 result.timestamp_ns,
                 result.ratio,
                 result.magnitude,
             )
 
-        elif result.ended:
+        if result.ended:
             logger.info(
-                "Vibration ended | Device: %s | Timestamp: %d | Ratio: %.3f",
-                result.device_id,
+                "Vibration ended | Device: %s | "
+                "Timestamp: %s | Ratio: %.3f",
+                device_id,
                 result.timestamp_ns,
                 result.ratio,
             )
 
-        consensus = consensus_detector.process(result)
+        # Multi-device consensus
+        consensus_result = consensus_detector.process(
+            result
+        )
 
-        if consensus.confirmed:
-            logger.info(
-                "CONSENSUS CONFIRMED | "
-                "Devices: %s | "
-                "Start: %d | "
-                "PGA: %.6f | R max: %.3f",
-                ", ".join(consensus.devices),
-                consensus.start_timestamp_ns,
-                consensus.pga_max,
-                consensus.r_max,
-            )
-
-        elif consensus.ended:
-            logger.info(
-                "CONSENSUS ENDED | "
-                "Devices: %s | "
-                "Duration: %.3f s | "
-                "PGA max: %.6f | R max: %.3f",
-                ", ".join(consensus.devices),
-                consensus.duration_seconds,
-                consensus.pga_max,
-                consensus.r_max,
-            )
-
-        event_publisher.process(
+        handle_consensus_result(
             client,
-            consensus,
+            consensus_result,
         )
 
 
+def handle_shutdown(signum, frame):
+    global running
+
+    logger.info("Shutdown signal received")
+
+    running = False
+
+
 def main():
-    logger.info("Starting SismoFog detector")
+    signal.signal(signal.SIGINT, handle_shutdown)
+    signal.signal(signal.SIGTERM, handle_shutdown)
 
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
@@ -153,34 +362,98 @@ def main():
     )
 
     client.on_connect = on_connect
+    client.on_disconnect = on_disconnect
     client.on_message = on_message
     client.on_publish = on_publish
 
-    client.reconnect_delay_set(
-        min_delay=1,
-        max_delay=30,
-    )
+    reconnect_delay = 1
+    last_monitor_time = time.monotonic()
 
-    def shutdown(signum, frame):
-        raise SystemExit(0)
-
-    signal.signal(signal.SIGTERM, shutdown)
-
-    client.connect_async(
-        MQTT_HOST,
-        MQTT_PORT,
-        MQTT_KEEPALIVE,
-    )
+    logger.info("Starting SismoFog detector")
 
     try:
-        client.loop_forever(retry_first_connection=True)
+        while running:
+            try:
+                if not client.is_connected():
+                    client.connect(
+                        MQTT_HOST,
+                        MQTT_PORT,
+                        MQTT_KEEPALIVE,
+                    )
 
-    except (KeyboardInterrupt, SystemExit):
-        logger.info("Stopping SismoFog detector")
+                    # Wait for the MQTT connection acknowledgment
+                    connection_deadline = (
+                        time.monotonic() + 5
+                    )
+
+                    while (
+                        running
+                        and not client.is_connected()
+                        and time.monotonic() < connection_deadline
+                    ):
+                        rc = client.loop(timeout=0.2)
+
+                        if rc != mqtt.MQTT_ERR_SUCCESS:
+                            raise ConnectionError(
+                                f"MQTT connection error: {rc}"
+                            )
+
+                    if not running:
+                        break
+
+                    if not client.is_connected():
+                        raise ConnectionError(
+                            "MQTT connection timeout"
+                        )
+
+                    reconnect_delay = 1
+
+                rc = client.loop(timeout=0.1)
+
+                if rc != mqtt.MQTT_ERR_SUCCESS:
+                    raise ConnectionError(
+                        f"MQTT loop error: {rc}"
+                    )
+
+                current_time = time.monotonic()
+
+                if (
+                    current_time - last_monitor_time
+                    >= MONITOR_INTERVAL_SECONDS
+                ):
+                    monitor_devices(client)
+
+                    last_monitor_time = current_time
+
+            except (OSError, ConnectionError) as exc:
+                logger.warning(
+                    "MQTT connection error: %s | "
+                    "Retrying in %s seconds",
+                    exc,
+                    reconnect_delay,
+                )
+
+                client.disconnect()
+
+                retry_deadline = (
+                    time.monotonic() + reconnect_delay
+                )
+
+                while (
+                    running
+                    and time.monotonic() < retry_deadline
+                ):
+                    time.sleep(0.1)
+
+                reconnect_delay = min(
+                    reconnect_delay * 2,
+                    30,
+                )
 
     finally:
         client.disconnect()
 
+        logger.info("SismoFog detector stopped")
 
 if __name__ == "__main__":
     main()

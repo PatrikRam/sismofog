@@ -7,12 +7,27 @@ MQTT_TOPIC = os.getenv("MQTT_TOPIC", "sismo/+/acc")
 MQTT_CLIENT_ID = os.getenv("MQTT_CLIENT_ID", "sismofog-detector")
 MQTT_KEEPALIVE = 60
 
+# MQTT sensorcast configuration
+MQTT_SENSORCAST_TOPIC = os.getenv(
+    "MQTT_SENSORCAST_TOPIC",
+    "sensorcast/+/+",
+)
+
+MQTT_INPUT_TOPICS = (
+    MQTT_TOPIC,
+    MQTT_SENSORCAST_TOPIC,
+)
+
 # Device configuration
 ALLOWED_DEVICES = frozenset(
     device.strip()
     for device in os.getenv("ALLOWED_DEVICES", "A,B,C").split(",")
     if device.strip()
 )
+
+# SensorCast configuration
+SENSORCAST_CLIENT_PREFIX = "sismofog-phone-"
+SENSORCAST_SENSOR_TYPE = 10
 
 # STA/LTA configuration
 SAMPLE_RATE = 50
@@ -27,6 +42,29 @@ STA_LTA_THRESHOLD = 3.0
 STA_LTA_OFF_THRESHOLD = 1.5
 
 STA_LTA_EPSILON = 1e-10
+
+# Time-based STA/LTA windows
+STA_WINDOW_NS = int(STA_WINDOW_SECONDS * 1_000_000_000)
+LTA_WINDOW_NS = int(LTA_WINDOW_SECONDS * 1_000_000_000)
+
+# Minimum sample coverage
+MIN_SAMPLE_COVERAGE = 0.8
+
+STA_MIN_SAMPLES = int(STA_SAMPLES * MIN_SAMPLE_COVERAGE)
+LTA_MIN_SAMPLES = int(LTA_SAMPLES * MIN_SAMPLE_COVERAGE)
+
+# Maximum interval between consecutive samples
+MAX_SAMPLE_GAP_SECONDS = 0.5
+MAX_SAMPLE_GAP_NS = int(MAX_SAMPLE_GAP_SECONDS * 1_000_000_000)
+
+# Device monitoring configuration
+DEVICE_TIMEOUT_SECONDS = 2.0
+
+DEVICE_TIMEOUT_NS = int(
+    DEVICE_TIMEOUT_SECONDS * 1_000_000_000
+)
+
+MONITOR_INTERVAL_SECONDS = 0.5
 
 # Consensus configuration
 CONSENSUS_MIN_DEVICES = 2

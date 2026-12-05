@@ -177,8 +177,71 @@ docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "CONS
 ```
 
 
+## 10. Conectar dispositivos IoT reales
 
-## 10. Reconstruir los contenedores
+### Habilitar el acceso MQTT desde la red local
+
+Identificar la dirección IPv4 del equipo:
+
+```powershell
+ipconfig
+```
+
+Configurar la dirección IP correspondiente:
+
+```powershell
+$env:MQTT_BIND_ADDRESS = "192.1XX.X.X"
+docker compose -f fog/docker-compose.dev.yml up --build -d
+```
+
+### Configurar SensorCast
+
+| Parámetro | Valor |
+|---|---|
+| Broker MQTT | Dirección IP del nodo Fog |
+| Puerto | 1883 |
+| Client ID | `sismofog-phone-A`, `sismofog-phone-B` o `sismofog-phone-C` |
+| Sensor | Linear Acceleration |
+| Frecuencia nominal | 50 Hz (20 ms) |
+| Formato | JSON |
+| Autenticación | Desactivada |
+| TLS | Desactivado |
+
+Los celulares deben estar conectados a la misma red local que el nodo Fog.
+
+### Verificar la recepción MQTT
+
+```bash
+docker compose -f fog/docker-compose.dev.yml exec mosquitto mosquitto_sub -h localhost -t "sensorcast/+/+" -v
+```
+
+### Verificar las muestras y el estado de los dispositivos
+
+```powershell
+docker compose -f fog/docker-compose.dev.yml logs -f detector | Select-String "DEVICE|SAMPLE|INTERRUPTED"
+```
+
+### Restaurar el acceso exclusivamente local
+
+Detener la transmisión de SensorCast antes de ejecutar:
+
+```powershell
+Remove-Item Env:MQTT_BIND_ADDRESS -ErrorAction SilentlyContinue
+docker compose -f fog/docker-compose.dev.yml up -d
+```
+
+## 11. Verificar el código
+
+Con el entorno virtual activado:
+
+```bash
+ruff format fog/detector
+ruff check fog/detector
+python -m compileall fog/detector
+docker compose -f fog/docker-compose.dev.yml config --quiet
+```
+
+## 11. Reconstruir los contenedores
 
 Ejecutar después de modificar el código:
 
@@ -186,25 +249,25 @@ Ejecutar después de modificar el código:
 docker compose -f fog/docker-compose.dev.yml up --build -d
 ```
 
-## 11. Detener los contenedores
+## 12. Detener los contenedores
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml stop
 ```
 
-## 12. Volver a iniciar los contenedores
+## 13. Volver a iniciar los contenedores
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml start
 ```
 
-## 13. Eliminar los contenedores y la red
+## 14. Eliminar los contenedores y la red
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml down
 ```
 
-## 14. Desactivar el entorno virtual
+## 15. Desactivar el entorno virtual
 
 ```bash
 deactivate
@@ -214,4 +277,8 @@ deactivate
 
 - Ejecutar los comandos desde la raíz del repositorio.
 - El puerto 1883 debe estar disponible.
-- El broker MQTT está configurado exclusivamente para desarrollo local.
+- El broker MQTT utiliza localhost de manera predeterminada.
+- Habilitar el acceso MQTT únicamente en redes locales de confianza.
+- No exponer el broker MQTT a Internet.
+- Detener la transmisión de los celulares antes de ejecutar el simulador.
+- La frecuencia nominal es de 50 Hz, con una cobertura mínima del 80 % para STA/LTA.

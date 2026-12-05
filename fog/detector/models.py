@@ -12,6 +12,10 @@ class AccelerationSample:
     y: float
     z: float
 
+    source: str = "simulator"
+    source_timestamp: int | None = None
+    received_monotonic_ns: int | None = None
+    
     @property
     def magnitude(self) -> float:
         """Calculate the acceleration magnitude."""
