@@ -1,268 +1,117 @@
 
 # SismoFog - Detector Fog
 
-Módulo encargado de recibir, procesar y analizar las mediciones de aceleración provenientes de dispositivos IoT para detectar vibraciones mediante el algoritmo STA/LTA y un mecanismo de consenso.
+Microservicio encargado de detectar vibraciones mediante el algoritmo STA/LTA y un mecanismo de consenso entre dispositivos IoT.
 
-## 1. Requisitos previos
+## 1. Requisitos
 
-- Git
-- Python 3.12 o 3.13
-- Eclipse Mosquitto (MQTT)
+- Git.
+- Docker Desktop con Docker Compose.
+- Python 3.12 o 3.13 (desarrollo local).
 
-## 2. Instalación y configuración del entorno
-
-### 2.1. Clonar el repositorio
+## 2. Clonar el repositorio
 
 ```bash
 git clone https://github.com/PatrikRam/sismofog.git
 cd sismofog
 ```
 
-### 2.2. Crear el entorno virtual
+## 3. Configurar el entorno virtual
+
+Necesario únicamente para el simulador local y las pruebas fuera de Docker.
+
+### Windows
 
 ```powershell
 python -m venv .venv
-```
-
-### 2.3. Activar el entorno virtual
-
-Windows (PowerShell):
-
-```powershell
 .\.venv\Scripts\Activate.ps1
-```
-
-Linux / macOS:
-
-```bash
-source .venv/bin/activate
-```
-
-### 2.4. Instalar las dependencias
-
-Desde la raíz del repositorio, ejecutar:
-
-```bash
-python -m pip install --upgrade pip
 pip install -r fog/detector/requirements.txt
 ```
 
-### 2.5. Verificar la instalación
+### Linux / macOS
 
 ```bash
-python --version
-pip list
-pip check
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r fog/detector/requirements.txt
 ```
 
-El resultado esperado de `pip check` es:
+## 4. Ejecutar los microservicios
 
-```text
-No broken requirements found.
+Iniciar Docker Desktop y ejecutar desde la raíz del repositorio:
+
+```bash
+docker compose -f fog/docker-compose.dev.yml up --build -d
 ```
 
-## 3. Dependencias
+## 5. Verificar los contenedores
 
-| Dependencia | Descripción |
-|---|---|
-| paho-mqtt | Comunicación mediante el protocolo MQTT. |
-| numpy | Procesamiento numérico de señales de aceleración. |
-| pytest | Ejecución de pruebas automatizadas. |
-| ruff | Análisis estático y calidad del código Python. |
-
-
-## 4. Configuración del broker MQTT
-
-### 4.1. Instalar Eclipse Mosquitto
-
-Descargar e instalar Eclipse Mosquitto desde:
-
-https://mosquitto.org/download/
-
-Versión utilizada durante el desarrollo: 2.0.22.
-
-Ruta de instalación en Windows:
-
-`C:\Program Files\mosquitto`
-
-Verificar la instalación:
-
-```powershell
-& "C:\Program Files\mosquitto\mosquitto.exe" -h
+```bash
+docker compose -f fog/docker-compose.dev.yml ps
 ```
 
-### 4.2. Configuración del broker
+## 6. Visualizar los logs
 
-El archivo de configuración se encuentra en:
+### Todos los servicios
 
-`fog/mosquitto/mosquitto.conf`
-
-Configuración para desarrollo local:
-
-- Host: 127.0.0.1
-- Puerto: 1883
-- Autenticación: anónima
-- Persistencia: desactivada
-- Protocolo: MQTT
-
-### 4.3. Verificar el servicio de Windows
-
-Comprobar si Mosquitto se está ejecutando como servicio:
-
-```powershell
-Get-Service -Name mosquitto
+```bash
+docker compose -f fog/docker-compose.dev.yml logs -f
 ```
 
-Si el servicio está en estado Running, detenerlo desde PowerShell como administrador antes de iniciar el broker manualmente:
+### Detector
 
-```powershell
-Stop-Service -Name mosquitto
+```bash
+docker compose -f fog/docker-compose.dev.yml logs -f detector
 ```
 
-Verificar que el puerto 1883 esté disponible:
+### Mosquitto
 
-```powershell
-netstat -ano | findstr :1883
+```bash
+docker compose -f fog/docker-compose.dev.yml logs -f mosquitto
 ```
 
-### 4.4. Ejecutar el broker MQTT
+## 7. Probar la comunicación MQTT
 
-Desde la raíz del repositorio, abrir una terminal y ejecutar:
+Desde otra terminal:
 
-```powershell
-& "C:\Program Files\mosquitto\mosquitto.exe" -c "fog/mosquitto/mosquitto.conf" -v
+```bash
+docker compose -f fog/docker-compose.dev.yml exec mosquitto mosquitto_pub -h localhost -p 1883 -t "sismo/A/acc" -m "Prueba MQTT"
 ```
 
-Mantener esta terminal abierta durante las pruebas.
+## 8. Reconstruir los contenedores
 
-### 4.5. Topics MQTT
+Ejecutar después de modificar el código:
 
-| Dispositivo | Topic |
-|---|---|
-| Celular A | sismo/A/acc |
-| Celular B | sismo/B/acc |
-| Celular C | sismo/C/acc |
-| Detector | sismo/+/acc |
-
-El detector utiliza el comodín + para recibir las mediciones de todos los dispositivos.
-
-### 4.6. Probar la suscripción
-
-Abrir una segunda terminal:
-
-```powershell
-& "C:\Program Files\mosquitto\mosquitto_sub.exe" -h 127.0.0.1 -p 1883 -t "sismo/+/acc" -v
+```bash
+docker compose -f fog/docker-compose.dev.yml up --build -d
 ```
 
-### 4.7. Probar la publicación
+## 9. Detener los contenedores
 
-Abrir una tercera terminal:
-
-```powershell
-& "C:\Program Files\mosquitto\mosquitto_pub.exe" -h 127.0.0.1 -p 1883 -t "sismo/A/acc" -m "Prueba celular A"
-
-& "C:\Program Files\mosquitto\mosquitto_pub.exe" -h 127.0.0.1 -p 1883 -t "sismo/B/acc" -m "Prueba celular B"
-
-& "C:\Program Files\mosquitto\mosquitto_pub.exe" -h 127.0.0.1 -p 1883 -t "sismo/C/acc" -m "Prueba celular C"
+```bash
+docker compose -f fog/docker-compose.dev.yml stop
 ```
 
-Resultado esperado en la terminal del suscriptor:
+## 10. Volver a iniciar los contenedores
 
-```text
-sismo/A/acc Prueba celular A
-sismo/B/acc Prueba celular B
-sismo/C/acc Prueba celular C
+```bash
+docker compose -f fog/docker-compose.dev.yml start
 ```
 
-### 4.8. Probar la publicación de datos JSON
+## 11. Eliminar los contenedores y la red
 
-Generar una medición de aceleración:
-
-```powershell
-$json = @{
-    deviceId = "A"
-    payload = @(
-        @{
-            name = "accelerometer"
-            time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() * 1000000
-            values = @{
-                x = 0.12
-                y = 0.08
-                z = 0.01
-            }
-        }
-    )
-} | ConvertTo-Json -Depth 5 -Compress
+```bash
+docker compose -f fog/docker-compose.dev.yml down
 ```
 
-Publicar el mensaje:
-
-```powershell
-$json | & "C:\Program Files\mosquitto\mosquitto_pub.exe" -h 127.0.0.1 -p 1883 -t "sismo/A/acc" -s
-```
-
-Formato JSON esperado:
-
-```json
-{
-    "deviceId": "A",
-    "payload": [
-        {
-            "name": "accelerometer",
-            "time": 1796430400575000000,
-            "values": {
-                "x": 0.12,
-                "y": 0.08,
-                "z": 0.01
-            }
-        }
-    ]
-}
-```
-
-La marca de tiempo se expresa en nanosegundos desde la época Unix.
-
-El formato es provisional hasta validar las mediciones de los dispositivos reales.
-
-### 4.9. Detener el broker
-
-Presionar Ctrl + C en la terminal donde se ejecuta Mosquitto.
-
-### 4.10. Consideraciones de seguridad
-
-La configuración actual está destinada exclusivamente al desarrollo local.
-
-- Solo acepta conexiones desde 127.0.0.1.
-- No requiere usuario ni contraseña.
-- No requiere Docker.
-- No requiere conexión a Internet durante las pruebas MQTT locales.
-- La comunicación con dispositivos físicos requerirá configurar el acceso desde la red local y la autenticación.
-
-
-## 5. Desactivar el entorno virtual
-
-Al finalizar el trabajo, ejecutar:
+## 12. Desactivar el entorno virtual
 
 ```bash
 deactivate
 ```
 
-## 6. Estado del desarrollo
-
-- [x] Preparación del entorno de desarrollo.
-- [x] Configuración de Mosquitto y MQTT.
-- [ ] Simulador de dispositivos IoT.
-- [ ] Recepción y validación de mediciones.
-- [ ] Implementación del algoritmo STA/LTA.
-- [ ] Implementación del mecanismo de consenso.
-- [ ] Generación de eventos.
-- [ ] Integración del detector.
-- [ ] Pruebas y calibración.
-
-## 7. Consideraciones
+## Consideraciones
 
 - Ejecutar los comandos desde la raíz del repositorio.
-- El desarrollo local no requiere Docker.
-- Todas las dependencias Python se encuentran en un único archivo `requirements.txt`.
-- El entorno virtual `.venv` no debe subirse al repositorio.
-- El sistema es un prototipo académico y no sustituye un sistema oficial de alerta sísmica.
+- El puerto 1883 debe estar disponible.
+- El broker MQTT está configurado exclusivamente para desarrollo local.
