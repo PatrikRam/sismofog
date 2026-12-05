@@ -1,5 +1,4 @@
 import numpy as np
-
 from conftest import HZ, senal_golpe, senal_reposo
 
 
