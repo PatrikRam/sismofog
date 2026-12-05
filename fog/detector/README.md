@@ -96,6 +96,14 @@ docker compose -f fog/docker-compose.dev.yml logs --tail 20 detector
 
 Con los contenedores ejecutándose y el entorno virtual activado:
 
+### Reiniciar el detector antes de cada escenario
+
+```bash
+docker compose -f fog/docker-compose.dev.yml restart detector
+```
+
+Esperar a que el detector se conecte al broker MQTT antes de ejecutar cada escenario.
+
 ### Reposo
 
 ```bash
@@ -114,10 +122,16 @@ python tools/simulators/simulador_local.py --modo golpe --duracion 20
 python tools/simulators/simulador_local.py --modo sacudida --duracion 20
 ```
 
-### Verificar la recepción de mediciones
+### Visualizar los logs del detector
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml logs -f detector
+```
+
+### Visualizar únicamente las detecciones
+
+```powershell
+docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "Vibration detected|Vibration ended"
 ```
 
 

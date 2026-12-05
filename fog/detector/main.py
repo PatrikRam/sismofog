@@ -10,6 +10,7 @@ from config import (
     MQTT_TOPIC,
 )
 from receptor import ValidationError, parse_message
+from sta_lta import StaLtaManager
 
 logging.basicConfig(
     level=logging.INFO,
@@ -17,6 +18,8 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+
+detector_manager = StaLtaManager()
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -46,18 +49,40 @@ def on_message(client, userdata, message):
         return
 
     for sample in samples:
-        logger.info(
-            "Valid sample | Device: %s | "
-            "Timestamp: %d | "
-            "X: %.6f | Y: %.6f | Z: %.6f | "
-            "Magnitude: %.6f",
-            sample.device_id,
-            sample.timestamp_ns,
-            sample.x,
-            sample.y,
-            sample.z,
-            sample.magnitude,
+        result = detector_manager.process(sample)
+
+        logger.debug(
+            "STA/LTA | Device: %s | "
+            "Magnitude: %.6f | "
+            "STA: %.6f | LTA: %.6f | "
+            "Ratio: %.3f | Ready: %s | Active: %s",
+            result.device_id,
+            result.magnitude,
+            result.sta,
+            result.lta,
+            result.ratio,
+            result.ready,
+            result.active,
         )
+
+        if result.triggered:
+            logger.info(
+                "Vibration detected | Device: %s | "
+                "Timestamp: %d | Ratio: %.3f | "
+                "Magnitude: %.6f",
+                result.device_id,
+                result.timestamp_ns,
+                result.ratio,
+                result.magnitude,
+            )
+
+        elif result.ended:
+            logger.info(
+                "Vibration ended | Device: %s | Timestamp: %d | Ratio: %.3f",
+                result.device_id,
+                result.timestamp_ns,
+                result.ratio,
+            )
 
 
 def main():
