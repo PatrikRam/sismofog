@@ -78,7 +78,36 @@ Desde otra terminal:
 docker compose -f fog/docker-compose.dev.yml exec mosquitto mosquitto_pub -h localhost -p 1883 -t "sismo/A/acc" -m "Prueba MQTT"
 ```
 
-## 8. Reconstruir los contenedores
+## 8. Ejecutar el simulador de dispositivos IoT
+
+Con los contenedores ejecutándose y el entorno virtual activado:
+
+### Reposo
+
+```bash
+python tools/simulators/simulador_local.py --modo reposo --duracion 20
+```
+
+### Golpe aislado
+
+```bash
+python tools/simulators/simulador_local.py --modo golpe --duracion 20
+```
+
+### Vibración compartida
+
+```bash
+python tools/simulators/simulador_local.py --modo sacudida --duracion 20
+```
+
+### Verificar la recepción de mediciones
+
+```bash
+docker compose -f fog/docker-compose.dev.yml logs -f detector
+```
+
+
+## 9. Reconstruir los contenedores
 
 Ejecutar después de modificar el código:
 
@@ -86,25 +115,25 @@ Ejecutar después de modificar el código:
 docker compose -f fog/docker-compose.dev.yml up --build -d
 ```
 
-## 9. Detener los contenedores
+## 10. Detener los contenedores
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml stop
 ```
 
-## 10. Volver a iniciar los contenedores
+## 11. Volver a iniciar los contenedores
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml start
 ```
 
-## 11. Eliminar los contenedores y la red
+## 12. Eliminar los contenedores y la red
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml down
 ```
 
-## 12. Desactivar el entorno virtual
+## 13. Desactivar el entorno virtual
 
 ```bash
 deactivate
