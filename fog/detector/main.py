@@ -1,6 +1,7 @@
 import logging
-import paho.mqtt.client as mqtt
+import signal
 
+import paho.mqtt.client as mqtt
 from config import (
     MQTT_CLIENT_ID,
     MQTT_HOST,
@@ -9,6 +10,7 @@ from config import (
     MQTT_TOPIC,
 )
 from consenso import ConsensusDetector
+from eventos import EventPublisher
 from receptor import ValidationError, parse_message
 from sta_lta import StaLtaManager
 
@@ -21,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 detector_manager = StaLtaManager()
 consensus_detector = ConsensusDetector()
+event_publisher = EventPublisher()
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -29,12 +32,33 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
         detector_manager.reset()
         consensus_detector.reset()
+        event_publisher.reset()
 
         client.subscribe(MQTT_TOPIC)
 
         logger.info("Subscribed to topic: %s", MQTT_TOPIC)
     else:
         logger.error("Connection failed: %s", reason_code)
+
+
+def on_publish(
+    client,
+    userdata,
+    mid,
+    reason_code,
+    properties,
+):
+    if reason_code.is_failure:
+        logger.error(
+            "MQTT publication rejected | MID: %s | Reason: %s",
+            mid,
+            reason_code,
+        )
+    else:
+        logger.info(
+            "MQTT publication acknowledged | MID: %s",
+            mid,
+        )
 
 
 def on_message(client, userdata, message):
@@ -114,6 +138,11 @@ def on_message(client, userdata, message):
                 consensus.r_max,
             )
 
+        event_publisher.process(
+            client,
+            consensus,
+        )
+
 
 def main():
     logger.info("Starting SismoFog detector")
@@ -125,11 +154,17 @@ def main():
 
     client.on_connect = on_connect
     client.on_message = on_message
+    client.on_publish = on_publish
 
     client.reconnect_delay_set(
         min_delay=1,
         max_delay=30,
     )
+
+    def shutdown(signum, frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, shutdown)
 
     client.connect_async(
         MQTT_HOST,
@@ -140,7 +175,7 @@ def main():
     try:
         client.loop_forever(retry_first_connection=True)
 
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit):
         logger.info("Stopping SismoFog detector")
 
     finally:

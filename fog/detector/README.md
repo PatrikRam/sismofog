@@ -142,7 +142,43 @@ docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "CONS
 ```
 
 
-## 9. Reconstruir los contenedores
+## 9. Verificar la publicación de eventos MQTT
+
+### Suscribirse a los eventos
+
+```bash
+docker compose -f fog/docker-compose.dev.yml exec mosquitto mosquitto_sub -h localhost -t "sismo/eventos/#" -q 1 -v
+```
+
+### Generar eventos desde el simulador
+
+En otra terminal, con el entorno virtual activado:
+
+```bash
+python tools/simulators/simulador_local.py --modo sacudida --duracion 20
+```
+
+### Visualizar los eventos generados
+
+```powershell
+docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "EVENT QUEUED"
+```
+
+### Visualizar las confirmaciones de publicación MQTT
+
+```powershell
+docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "MQTT publication acknowledged"
+```
+
+### Visualizar los consensos y eventos
+
+```powershell
+docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "CONSENSUS|EVENT QUEUED"
+```
+
+
+
+## 10. Reconstruir los contenedores
 
 Ejecutar después de modificar el código:
 
@@ -150,25 +186,25 @@ Ejecutar después de modificar el código:
 docker compose -f fog/docker-compose.dev.yml up --build -d
 ```
 
-## 10. Detener los contenedores
+## 11. Detener los contenedores
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml stop
 ```
 
-## 11. Volver a iniciar los contenedores
+## 12. Volver a iniciar los contenedores
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml start
 ```
 
-## 12. Eliminar los contenedores y la red
+## 13. Eliminar los contenedores y la red
 
 ```bash
 docker compose -f fog/docker-compose.dev.yml down
 ```
 
-## 13. Desactivar el entorno virtual
+## 14. Desactivar el entorno virtual
 
 ```bash
 deactivate

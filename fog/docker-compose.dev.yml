@@ -18,6 +18,9 @@ services:
       MQTT_PORT: "1883"
       MQTT_TOPIC: "sismo/+/acc"
       MQTT_CLIENT_ID: sismofog-detector
+      FOG_NODE_ID: fog-1
+      MQTT_EVENT_CONFIRMED_TOPIC: "sismo/eventos/confirmado"
+      MQTT_EVENT_FINISHED_TOPIC: "sismo/eventos/finalizado"
     depends_on:
       - mosquitto
     networks:

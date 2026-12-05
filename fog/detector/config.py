@@ -33,3 +33,19 @@ CONSENSUS_MIN_DEVICES = 2
 CONSENSUS_WINDOW_SECONDS = 1.0
 
 CONSENSUS_WINDOW_NS = int(CONSENSUS_WINDOW_SECONDS * 1_000_000_000)
+
+
+# Event configuration
+FOG_NODE_ID = os.getenv("FOG_NODE_ID", "fog-1")
+
+MQTT_EVENT_CONFIRMED_TOPIC = os.getenv(
+    "MQTT_EVENT_CONFIRMED_TOPIC",
+    "sismo/eventos/confirmado",
+)
+
+MQTT_EVENT_FINISHED_TOPIC = os.getenv(
+    "MQTT_EVENT_FINISHED_TOPIC",
+    "sismo/eventos/finalizado",
+)
+
+MQTT_EVENT_QOS = 1
