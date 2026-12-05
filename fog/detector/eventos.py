@@ -71,10 +71,8 @@ class EventPublisher:
         }
 
         if finished:
-            payload["duracion_s"] = round(
-                consensus.duration_seconds,
-                3,
-            )
+            payload["duracion_s"] = round(consensus.duration_seconds, 3)
+            payload["interrumpido"] = consensus.interrupted
 
         return payload
 
