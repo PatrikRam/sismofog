@@ -65,20 +65,13 @@ class ConsensusDetector:
         self.pga_max = 0.0
         self.r_max = 0.0
 
-    @staticmethod
-    def _get_time_ns(result: StaLtaResult) -> int:
-        if result.received_monotonic_ns is not None:
-            return result.received_monotonic_ns
-
-        return result.timestamp_ns
-
     def _remove_expired(self, current_time_ns: int):
         """Remove detections outside the consensus window."""
 
         expired = [
             device_id
             for device_id, result in self.pending.items()
-            if (current_time_ns - self._get_time_ns(result) > CONSENSUS_WINDOW_NS)
+            if (current_time_ns - result.received_monotonic_ns > CONSENSUS_WINDOW_NS)
         ]
 
         for device_id in expired:
@@ -161,7 +154,7 @@ class ConsensusDetector:
     ) -> ConsensusResult:
         device_id = result.device_id
         timestamp_ns = result.timestamp_ns
-        current_time_ns = self._get_time_ns(result)
+        current_time_ns = result.received_monotonic_ns
 
         # Handle interruptions before checking readiness
         if result.interrupted:
@@ -216,7 +209,7 @@ class ConsensusDetector:
                 for device, detection in self.pending.items()
                 if (
                     0
-                    <= current_time_ns - self._get_time_ns(detection)
+                    <= current_time_ns - detection.received_monotonic_ns
                     <= CONSENSUS_WINDOW_NS
                 )
             }
@@ -230,12 +223,12 @@ class ConsensusDetector:
 
                 first_detection = min(
                     candidates.values(),
-                    key=self._get_time_ns,
+                    key=lambda detection: detection.received_monotonic_ns,
                 )
 
                 self.start_timestamp_ns = first_detection.timestamp_ns
 
-                self.start_monotonic_ns = self._get_time_ns(first_detection)
+                self.start_monotonic_ns = first_detection.received_monotonic_ns
 
                 for detection in candidates.values():
                     self._update_peaks(detection)

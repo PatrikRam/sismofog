@@ -29,6 +29,7 @@ def validate_topic(topic: str) -> str:
 
     return device_id
 
+
 def validate_sensorcast_topic(topic: str) -> tuple[str, str]:
     parts = topic.split("/")
 
@@ -39,21 +40,18 @@ def validate_sensorcast_topic(topic: str) -> tuple[str, str]:
     sensor_name = parts[2]
 
     if not client_id.startswith(SENSORCAST_CLIENT_PREFIX):
-        raise ValidationError(
-            "Invalid SensorCast client identifier"
-        )
+        raise ValidationError("Invalid SensorCast client identifier")
 
-    device_id = client_id[len(SENSORCAST_CLIENT_PREFIX):]
+    device_id = client_id[len(SENSORCAST_CLIENT_PREFIX) :]
 
     if device_id not in ALLOWED_DEVICES:
-        raise ValidationError(
-            f"Unknown device: {device_id}"
-        )
+        raise ValidationError(f"Unknown device: {device_id}")
 
     if not sensor_name.strip():
         raise ValidationError("Missing sensor name")
 
     return device_id, sensor_name
+
 
 def validate_number(value, field: str) -> float:
     """Validate a numeric acceleration value."""
@@ -71,20 +69,17 @@ def validate_number(value, field: str) -> float:
 
     return number
 
+
 def parse_values(values: dict) -> tuple[float, float, float]:
     if not isinstance(values, dict):
-        raise ValidationError(
-            "Invalid acceleration values"
-        )
+        raise ValidationError("Invalid acceleration values")
 
     x = validate_number(values.get("x"), "x")
     y = validate_number(values.get("y"), "y")
     z = validate_number(values.get("z"), "z")
 
     if not math.isfinite(math.hypot(x, y, z)):
-        raise ValidationError(
-            "Invalid acceleration magnitude"
-        )
+        raise ValidationError("Invalid acceleration magnitude")
 
     return x, y, z
 
@@ -97,14 +92,10 @@ def decode_payload(payload: bytes) -> dict:
         ValueError,
         RecursionError,
     ) as exc:
-        raise ValidationError(
-            "Invalid JSON payload"
-        ) from exc
+        raise ValidationError("Invalid JSON payload") from exc
 
     if not isinstance(data, dict):
-        raise ValidationError(
-            "Invalid message structure"
-        )
+        raise ValidationError("Invalid message structure")
 
     return data
 
@@ -117,9 +108,7 @@ def parse_sample(
     """Validate and transform an accelerometer sample."""
 
     if not isinstance(item, dict):
-        raise ValidationError(
-            "Invalid sample structure"
-        )
+        raise ValidationError("Invalid sample structure")
 
     if item.get("name") != "accelerometer":
         raise ValidationError("Invalid sensor name")
@@ -142,6 +131,7 @@ def parse_sample(
         received_monotonic_ns=received_monotonic_ns,
     )
 
+
 def parse_simulator_message(
     topic: str,
     data: dict,
@@ -151,16 +141,12 @@ def parse_simulator_message(
     device_id = validate_topic(topic)
 
     if data.get("deviceId") != device_id:
-        raise ValidationError(
-            "Device ID does not match topic"
-        )
+        raise ValidationError("Device ID does not match topic")
 
     items = data.get("payload")
 
     if not isinstance(items, list) or not items:
-        raise ValidationError(
-            "Invalid or empty payload"
-        )
+        raise ValidationError("Invalid or empty payload")
 
     return [
         parse_sample(
@@ -179,9 +165,7 @@ def parse_sensorcast_message(
     received_monotonic_ns: int,
 ) -> list[AccelerationSample]:
 
-    device_id, sensor_name = validate_sensorcast_topic(
-        topic
-    )
+    device_id, sensor_name = validate_sensorcast_topic(topic)
 
     sensor_type = data.get("type")
 
@@ -193,19 +177,12 @@ def parse_sensorcast_message(
         return []
 
     if data.get("sensor") != sensor_name:
-        raise ValidationError(
-            "Sensor name does not match topic"
-        )
+        raise ValidationError("Sensor name does not match topic")
 
     source_timestamp = data.get("timestamp")
 
-    if (
-        type(source_timestamp) is not int
-        or source_timestamp < 0
-    ):
-        raise ValidationError(
-            "Invalid SensorCast timestamp"
-        )
+    if type(source_timestamp) is not int or source_timestamp < 0:
+        raise ValidationError("Invalid SensorCast timestamp")
 
     x, y, z = parse_values(data.get("values"))
 
@@ -221,6 +198,7 @@ def parse_sensorcast_message(
     )
 
     return [sample]
+
 
 def parse_message(
     topic: str,

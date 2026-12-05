@@ -1,7 +1,6 @@
 from collections import deque
 from dataclasses import dataclass
 
-import numpy as np
 from config import (
     LTA_MIN_SAMPLES,
     LTA_WINDOW_NS,
@@ -29,7 +28,7 @@ class StaLtaResult:
     active: bool
     triggered: bool
     ended: bool
-    received_monotonic_ns: int | None = None
+    received_monotonic_ns: int
     interrupted: bool = False
 
 
@@ -49,15 +48,10 @@ class StaLtaDetector:
     def ready(self) -> bool:
         """Check if the long-term window is complete."""
 
-        if (
-            self.first_timestamp_ns is None
-            or self.last_timestamp_ns is None
-        ):
+        if self.first_timestamp_ns is None or self.last_timestamp_ns is None:
             return False
 
-        elapsed_ns = (
-            self.last_timestamp_ns - self.first_timestamp_ns
-        )
+        elapsed_ns = self.last_timestamp_ns - self.first_timestamp_ns
 
         return (
             elapsed_ns >= LTA_WINDOW_NS
@@ -93,9 +87,7 @@ class StaLtaDetector:
         if not buffer:
             return 0.0
 
-        return float(
-            np.mean([magnitude for _, magnitude in buffer])
-        )
+        return sum(magnitude for _, magnitude in buffer) / len(buffer)
 
     def process(
         self,
@@ -104,15 +96,9 @@ class StaLtaDetector:
         """Process a validated acceleration sample."""
 
         if sample.device_id != self.device_id:
-            raise ValueError(
-                "Sample belongs to another device"
-            )
+            raise ValueError("Sample belongs to another device")
 
-        timestamp_ns = (
-            sample.received_monotonic_ns
-            if sample.received_monotonic_ns is not None
-            else sample.timestamp_ns
-        )
+        timestamp_ns = sample.received_monotonic_ns
 
         magnitude = sample.magnitude
         interrupted = False
@@ -121,14 +107,9 @@ class StaLtaDetector:
 
         # Detect interruptions or invalid time progression
         if self.last_timestamp_ns is not None:
-            gap_ns = (
-                timestamp_ns - self.last_timestamp_ns
-            )
+            gap_ns = timestamp_ns - self.last_timestamp_ns
 
-            if (
-                gap_ns < 0
-                or gap_ns > MAX_SAMPLE_GAP_NS
-            ):
+            if gap_ns < 0 or gap_ns > MAX_SAMPLE_GAP_NS:
                 interrupted = True
                 ended = self.active
                 self.reset()
@@ -140,13 +121,9 @@ class StaLtaDetector:
         self.last_timestamp_ns = timestamp_ns
 
         # Add the new sample
-        self.sta_buffer.append(
-            (timestamp_ns, magnitude)
-        )
+        self.sta_buffer.append((timestamp_ns, magnitude))
 
-        self.lta_buffer.append(
-            (timestamp_ns, magnitude)
-        )
+        self.lta_buffer.append((timestamp_ns, magnitude))
 
         # Remove samples outside each time window
         self._remove_expired_samples(
@@ -162,13 +139,9 @@ class StaLtaDetector:
         )
 
         # Calculate STA and LTA
-        sta = self._calculate_average(
-            self.sta_buffer
-        )
+        sta = self._calculate_average(self.sta_buffer)
 
-        lta = self._calculate_average(
-            self.lta_buffer
-        )
+        lta = self._calculate_average(self.lta_buffer)
 
         ratio = 0.0
         ready = self.ready
@@ -180,17 +153,11 @@ class StaLtaDetector:
                 STA_LTA_EPSILON,
             )
 
-            if (
-                not self.active
-                and ratio >= STA_LTA_THRESHOLD
-            ):
+            if not self.active and ratio >= STA_LTA_THRESHOLD:
                 self.active = True
                 triggered = True
 
-            elif (
-                self.active
-                and ratio <= STA_LTA_OFF_THRESHOLD
-            ):
+            elif self.active and ratio <= STA_LTA_OFF_THRESHOLD:
                 self.active = False
                 ended = True
 
@@ -210,9 +177,7 @@ class StaLtaDetector:
             active=self.active,
             triggered=triggered,
             ended=ended,
-            received_monotonic_ns=(
-                sample.received_monotonic_ns
-            ),
+            received_monotonic_ns=timestamp_ns,
             interrupted=interrupted,
         )
 
@@ -221,9 +186,7 @@ class StaLtaManager:
     """Manage independent detectors for multiple devices."""
 
     def __init__(self):
-        self.detectors: dict[
-            str, StaLtaDetector
-        ] = {}
+        self.detectors: dict[str, StaLtaDetector] = {}
 
     def process(
         self,
@@ -234,9 +197,7 @@ class StaLtaManager:
         device_id = sample.device_id
 
         if device_id not in self.detectors:
-            self.detectors[device_id] = (
-                StaLtaDetector(device_id)
-            )
+            self.detectors[device_id] = StaLtaDetector(device_id)
 
         detector = self.detectors[device_id]
 
