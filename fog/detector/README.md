@@ -128,10 +128,17 @@ python tools/simulators/simulador_local.py --modo sacudida --duracion 20
 docker compose -f fog/docker-compose.dev.yml logs -f detector
 ```
 
-### Visualizar únicamente las detecciones
+
+### Visualizar las detecciones y consensos
 
 ```powershell
-docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "Vibration detected|Vibration ended"
+docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "Vibration detected|Vibration ended|CONSENSUS CONFIRMED|CONSENSUS ENDED"
+```
+
+### Visualizar únicamente los consensos
+
+```powershell
+docker compose -f fog/docker-compose.dev.yml logs detector | Select-String "CONSENSUS"
 ```
 
 
