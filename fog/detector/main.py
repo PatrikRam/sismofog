@@ -1,6 +1,7 @@
 import logging
 import signal
 import time
+from dataclasses import dataclass
 
 import paho.mqtt.client as mqtt
 from config import (
@@ -33,9 +34,14 @@ deduplicator = SampleDeduplicator()
 
 
 # Device state
-sample_counts: dict[tuple[str, str], int] = {}
-device_sources: dict[str, str] = {}
-last_seen: dict[str, int] = {}
+@dataclass(slots=True)
+class DeviceState:
+    source: str
+    last_seen_ns: int
+    sample_count: int = 0
+
+
+devices: dict[str, DeviceState] = {}
 
 # Application state
 running = True
@@ -46,10 +52,7 @@ def reset_detector_state():
     consensus_detector.reset()
     event_publisher.reset()
     deduplicator.reset()
-
-    sample_counts.clear()
-    device_sources.clear()
-    last_seen.clear()
+    devices.clear()
 
 
 def handle_consensus_result(
@@ -86,25 +89,21 @@ def monitor_devices(client: mqtt.Client):
 
     expired_devices = [
         device_id
-        for device_id, timestamp_ns in last_seen.items()
-        if current_time_ns - timestamp_ns >= DEVICE_TIMEOUT_NS
+        for device_id, state in devices.items()
+        if current_time_ns - state.last_seen_ns >= DEVICE_TIMEOUT_NS
     ]
 
     for device_id in expired_devices:
-        last_timestamp_ns = last_seen.pop(device_id)
+        state = devices.pop(device_id)
 
-        elapsed_seconds = (
-            current_time_ns - last_timestamp_ns
-        ) / 1_000_000_000
+        elapsed_seconds = (current_time_ns - state.last_seen_ns) / 1_000_000_000
 
         logger.warning(
-            "DEVICE TIMEOUT | Device: %s | "
-            "Inactive for: %.3f s",
+            "DEVICE TIMEOUT | Device: %s | Inactive for: %.3f s",
             device_id,
             elapsed_seconds,
         )
 
-        # Remove the device from the consensus
         result = consensus_detector.remove_device(
             device_id=device_id,
             timestamp_ns=time.time_ns(),
@@ -113,17 +112,8 @@ def monitor_devices(client: mqtt.Client):
 
         handle_consensus_result(client, result)
 
-        # Reset device detection state
         sta_lta_manager.remove_device(device_id)
         deduplicator.remove_device(device_id)
-
-        # Release the device source
-        device_sources.pop(device_id, None)
-
-        # Remove sample counters
-        for key in list(sample_counts):
-            if key[1] == device_id:
-                del sample_counts[key]
 
         logger.info(
             "DEVICE STATE RESET | Device: %s",
@@ -175,9 +165,7 @@ def on_disconnect(
             reason_code,
         )
     else:
-        logger.info(
-            "Disconnected from MQTT broker"
-        )
+        logger.info("Disconnected from MQTT broker")
 
 
 def on_publish(
@@ -189,8 +177,7 @@ def on_publish(
 ):
     if reason_code.is_failure:
         logger.error(
-            "MQTT publication rejected | "
-            "MID: %s | Reason: %s",
+            "MQTT publication rejected | MID: %s | Reason: %s",
             mid,
             reason_code,
         )
@@ -227,16 +214,12 @@ def on_message(client, userdata, message):
         device_id = sample.device_id
         source = sample.source
 
-        previous_source = device_sources.get(device_id)
+        state = devices.get(device_id)
 
-        # Prevent mixing different sources for the same device
-        if (
-            previous_source is not None
-            and previous_source != source
-        ):
+        # Prevent mixing sources for the same device
+        if state is not None and state.source != source:
             logger.debug(
-                "Ignoring conflicting source | "
-                "Device: %s | Source: %s",
+                "Ignoring conflicting source | Device: %s | Source: %s",
                 device_id,
                 source,
             )
@@ -247,8 +230,7 @@ def on_message(client, userdata, message):
 
             if duplicates == 1 or duplicates % 50 == 0:
                 logger.info(
-                    "DUPLICATE SAMPLE | Device: %s | "
-                    "Source: %s | Total duplicates: %d",
+                    "DUPLICATE SAMPLE | Device: %s | Source: %s | Total duplicates: %d",
                     device_id,
                     source,
                     duplicates,
@@ -257,29 +239,24 @@ def on_message(client, userdata, message):
             continue
 
         # Register newly connected devices
-        if device_id not in last_seen:
+        if state is None:
+            state = DeviceState(
+                source=source,
+                last_seen_ns=sample.received_monotonic_ns,
+            )
+
+            devices[device_id] = state
+
             logger.info(
                 "DEVICE CONNECTED | Device: %s | Source: %s",
                 device_id,
                 source,
             )
 
-        device_sources[device_id] = source
+        state.last_seen_ns = sample.received_monotonic_ns
+        state.sample_count += 1
 
-        last_seen[device_id] = (
-            sample.received_monotonic_ns
-            if sample.received_monotonic_ns is not None
-            else time.monotonic_ns()
-        )
-
-        # Count accepted samples
-        key = (source, device_id)
-
-        sample_counts[key] = sample_counts.get(key, 0) + 1
-
-        count = sample_counts[key]
-
-        if count == 1 or count % 250 == 0:
+        if state.sample_count == 1 or state.sample_count % 250 == 0:
             logger.info(
                 "SAMPLE RECEIVED | Source: %s | "
                 "Device: %s | Count: %d | "
@@ -287,7 +264,7 @@ def on_message(client, userdata, message):
                 "Magnitude: %.6f",
                 source,
                 device_id,
-                count,
+                state.sample_count,
                 sample.x,
                 sample.y,
                 sample.z,
@@ -298,8 +275,7 @@ def on_message(client, userdata, message):
         result = sta_lta_manager.process(sample)
 
         logger.debug(
-            "STA/LTA | Device: %s | Ready: %s | "
-            "STA: %.6f | LTA: %.6f | Ratio: %.3f",
+            "STA/LTA | Device: %s | Ready: %s | STA: %.6f | LTA: %.6f | Ratio: %.3f",
             device_id,
             result.ready,
             result.sta,
@@ -316,8 +292,7 @@ def on_message(client, userdata, message):
         if result.triggered:
             logger.info(
                 "Vibration detected | Device: %s | "
-                "Timestamp: %s | Ratio: %.3f | "
-                "Magnitude: %.6f",
+                "Timestamp: %s | Ratio: %.3f | Magnitude: %.6f",
                 device_id,
                 result.timestamp_ns,
                 result.ratio,
@@ -326,22 +301,16 @@ def on_message(client, userdata, message):
 
         if result.ended:
             logger.info(
-                "Vibration ended | Device: %s | "
-                "Timestamp: %s | Ratio: %.3f",
+                "Vibration ended | Device: %s | Timestamp: %s | Ratio: %.3f",
                 device_id,
                 result.timestamp_ns,
                 result.ratio,
             )
 
         # Multi-device consensus
-        consensus_result = consensus_detector.process(
-            result
-        )
+        consensus_result = consensus_detector.process(result)
 
-        handle_consensus_result(
-            client,
-            consensus_result,
-        )
+        handle_consensus_result(client, consensus_result)
 
 
 def handle_shutdown(signum, frame):
@@ -382,9 +351,7 @@ def main():
                     )
 
                     # Wait for the MQTT connection acknowledgment
-                    connection_deadline = (
-                        time.monotonic() + 5
-                    )
+                    connection_deadline = time.monotonic() + 5
 
                     while (
                         running
@@ -394,55 +361,40 @@ def main():
                         rc = client.loop(timeout=0.2)
 
                         if rc != mqtt.MQTT_ERR_SUCCESS:
-                            raise ConnectionError(
-                                f"MQTT connection error: {rc}"
-                            )
+                            raise ConnectionError(f"MQTT connection error: {rc}")
 
                     if not running:
                         break
 
                     if not client.is_connected():
-                        raise ConnectionError(
-                            "MQTT connection timeout"
-                        )
+                        raise ConnectionError("MQTT connection timeout")
 
                     reconnect_delay = 1
 
                 rc = client.loop(timeout=0.1)
 
                 if rc != mqtt.MQTT_ERR_SUCCESS:
-                    raise ConnectionError(
-                        f"MQTT loop error: {rc}"
-                    )
+                    raise ConnectionError(f"MQTT loop error: {rc}")
 
                 current_time = time.monotonic()
 
-                if (
-                    current_time - last_monitor_time
-                    >= MONITOR_INTERVAL_SECONDS
-                ):
+                if current_time - last_monitor_time >= MONITOR_INTERVAL_SECONDS:
                     monitor_devices(client)
 
                     last_monitor_time = current_time
 
             except (OSError, ConnectionError) as exc:
                 logger.warning(
-                    "MQTT connection error: %s | "
-                    "Retrying in %s seconds",
+                    "MQTT connection error: %s | Retrying in %s seconds",
                     exc,
                     reconnect_delay,
                 )
 
                 client.disconnect()
 
-                retry_deadline = (
-                    time.monotonic() + reconnect_delay
-                )
+                retry_deadline = time.monotonic() + reconnect_delay
 
-                while (
-                    running
-                    and time.monotonic() < retry_deadline
-                ):
+                while running and time.monotonic() < retry_deadline:
                     time.sleep(0.1)
 
                 reconnect_delay = min(
@@ -454,6 +406,7 @@ def main():
         client.disconnect()
 
         logger.info("SismoFog detector stopped")
+
 
 if __name__ == "__main__":
     main()

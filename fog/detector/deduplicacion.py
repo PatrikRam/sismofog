@@ -1,9 +1,7 @@
-
 from models import AccelerationSample
 
 
 class SampleDeduplicator:
-
     def __init__(self):
         self.last_samples: dict[
             tuple[str, str],
@@ -33,9 +31,6 @@ class SampleDeduplicator:
         sample: AccelerationSample,
     ) -> bool:
 
-        if sample.source_timestamp is None:
-            return False
-
         key = (
             sample.source,
             sample.device_id,
@@ -51,9 +46,7 @@ class SampleDeduplicator:
         previous = self.last_samples.get(key)
 
         if previous == signature:
-            self.duplicates[key] = (
-                self.duplicates.get(key, 0) + 1
-            )
+            self.duplicates[key] = self.duplicates.get(key, 0) + 1
 
             return True
 
