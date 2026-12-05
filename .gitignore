@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SismoFog - Bases de datos SQLite
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Datos persistentes del microservicio eventos-local
+fog/eventos-local/data/
