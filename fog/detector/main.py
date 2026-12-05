@@ -9,6 +9,7 @@ from config import (
     MQTT_PORT,
     MQTT_TOPIC,
 )
+from receptor import ValidationError, parse_message
 
 logging.basicConfig(
     level=logging.INFO,
@@ -30,11 +31,33 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
 
 def on_message(client, userdata, message):
-    logger.info(
-        "Received message | Topic: %s | Payload: %s",
-        message.topic,
-        message.payload.decode("utf-8", errors="replace"),
-    )
+    try:
+        samples = parse_message(
+            topic=message.topic,
+            payload=message.payload,
+        )
+
+    except ValidationError as exc:
+        logger.warning(
+            "Rejected message | Topic: %s | Reason: %s",
+            message.topic,
+            exc,
+        )
+        return
+
+    for sample in samples:
+        logger.info(
+            "Valid sample | Device: %s | "
+            "Timestamp: %d | "
+            "X: %.6f | Y: %.6f | Z: %.6f | "
+            "Magnitude: %.6f",
+            sample.device_id,
+            sample.timestamp_ns,
+            sample.x,
+            sample.y,
+            sample.z,
+            sample.magnitude,
+        )
 
 
 def main():
@@ -61,8 +84,10 @@ def main():
 
     try:
         client.loop_forever(retry_first_connection=True)
+
     except KeyboardInterrupt:
         logger.info("Stopping SismoFog detector")
+
     finally:
         client.disconnect()
 

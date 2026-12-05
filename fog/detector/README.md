@@ -70,13 +70,27 @@ docker compose -f fog/docker-compose.dev.yml logs -f detector
 docker compose -f fog/docker-compose.dev.yml logs -f mosquitto
 ```
 
+
 ## 7. Probar la comunicación MQTT
 
-Desde otra terminal:
+### Mensaje válido
+
+```powershell
+'{"deviceId":"A","payload":[{"name":"accelerometer","time":1796433684137650700,"values":{"x":0.12,"y":0.08,"z":0.01}}]}' | docker compose -f fog/docker-compose.dev.yml exec -T mosquitto mosquitto_pub -h localhost -t "sismo/A/acc" -s
+```
+
+### Mensaje inválido
 
 ```bash
-docker compose -f fog/docker-compose.dev.yml exec mosquitto mosquitto_pub -h localhost -p 1883 -t "sismo/A/acc" -m "Prueba MQTT"
+docker compose -f fog/docker-compose.dev.yml exec mosquitto mosquitto_pub -h localhost -t "sismo/A/acc" -m "mensaje-invalido"
 ```
+
+### Verificar los resultados
+
+```bash
+docker compose -f fog/docker-compose.dev.yml logs --tail 20 detector
+```
+
 
 ## 8. Ejecutar el simulador de dispositivos IoT
 
