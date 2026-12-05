@@ -1,0 +1,154 @@
+name: CD
+
+# Despliega la capa serverless al fusionar en main. Entra a AWS por OIDC
+# (sin claves guardadas). También se puede lanzar a mano para destruir todo.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/terraform/**"
+      - "cloud/lambdas/**"
+      - "fog/detector/**"
+      - ".github/workflows/cd.yml"
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "apply = desplegar · destroy = borrar toda la capa AWS"
+        type: choice
+        options: [apply, destroy]
+        default: apply
+
+permissions:
+  contents: read
+  id-token: write # OIDC
+
+concurrency:
+  group: cd-aws
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  AWS_ROLE_ARN: arn:aws:iam::312030313345:role/sismofog-github-actions
+  TF_STATE_BUCKET: sismofog-tfstate-312030313345
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  terraform:
+    name: terraform ${{ inputs.accion || 'apply' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    outputs:
+      api_url: ${{ steps.salidas.outputs.api_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="region=${AWS_REGION}"
+
+      - name: Config privada (correo de alertas)
+        run: aws s3 cp "s3://${TF_STATE_BUCKET}/config/terraform.tfvars" terraform.tfvars
+
+      - name: terraform apply
+        if: ${{ inputs.accion != 'destroy' }}
+        run: terraform apply -input=false -auto-approve
+
+      - name: terraform destroy
+        if: ${{ inputs.accion == 'destroy' }}
+        run: terraform destroy -input=false -auto-approve
+
+      - name: Salidas
+        id: salidas
+        if: ${{ inputs.accion != 'destroy' }}
+        run: |
+          echo "api_url=$(terraform output -raw api_url)" >> "$GITHUB_OUTPUT"
+          key="$(terraform output -raw api_key)"
+          echo "::add-mask::${key}"
+          # Se pasa al smoke test por un artefacto de corta vida, nunca en logs
+          echo "${key}" > "${RUNNER_TEMP}/api_key"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.accion != 'destroy' }}
+        with:
+          name: api-key
+          path: ${{ runner.temp }}/api_key
+          retention-days: 1
+
+  smoke-test:
+    name: smoke test
+    needs: terraform
+    if: ${{ inputs.accion != 'destroy' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: api-key
+          path: ${{ runner.temp }}
+
+      - name: POST /eventos y GET /eventos
+        env:
+          API_URL: ${{ needs.terraform.outputs.api_url }}
+        run: |
+          set -euo pipefail
+          KEY="$(cat "${RUNNER_TEMP}/api_key")"
+          echo "::add-mask::${KEY}"
+          # Evento fijo en una fecha pasada: el primer despliegue lo crea y los
+          # siguientes reciben 201 + duplicado (sin correo repetido ni basura en
+          # los reportes del día).
+          cuerpo='{"evento_id":"smoke-test-cd","nodo":"smoke-test","inicio":"2026-01-01T00:00:00.000Z","duracion_s":0.1,"celulares":["A","B"],"pga_max":0.01,"r_max":3.0}'
+
+          codigo=$(curl -sS -o /tmp/r.json -w '%{http_code}' -X POST "${API_URL}/eventos" \
+            -H "content-type: application/json" -H "x-api-key: ${KEY}" -d "${cuerpo}")
+          cat /tmp/r.json; echo
+          test "${codigo}" = "201" || { echo "POST /eventos devolvió ${codigo}"; exit 1; }
+
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${API_URL}/eventos" \
+            -H "content-type: application/json" -d "${cuerpo}")
+          test "${codigo}" = "401" || { echo "Sin API key debería ser 401 y fue ${codigo}"; exit 1; }
+
+          codigo=$(curl -sS -o /tmp/g.json -w '%{http_code}' \
+            "${API_URL}/eventos?dia=2025-12-31" -H "x-api-key: ${KEY}")
+          cat /tmp/g.json; echo
+          test "${codigo}" = "200" || { echo "GET /eventos devolvió ${codigo}"; exit 1; }
+
+  imagen-detector:
+    name: push detector a GHCR
+    needs: smoke-test
+    if: ${{ inputs.accion != 'destroy' && hashFiles('fog/detector/Dockerfile') != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Nombre de la imagen
+        id: img
+        run: echo "nombre=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/sismofog-detector" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: fog/detector
+          push: true
+          tags: |
+            ${{ steps.img.outputs.nombre }}:${{ github.sha }}
+            ${{ steps.img.outputs.nombre }}:latest
