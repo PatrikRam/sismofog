@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Celulares virtuales. Uso: python simulador.py --modo sacudida --celulares 3"""
-import argparse, json, math, random, threading, time
+import argparse
+import json
+import math
+import random
+import threading
+import time
+
 import paho.mqtt.client as mqtt
 
 HZ = 50
