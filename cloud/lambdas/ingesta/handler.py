@@ -19,7 +19,7 @@ import json
 import logging
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import cache
 
@@ -95,11 +95,11 @@ def parsear_fecha(texto):
     if not isinstance(texto, str):
         raise ErrorValidacion("'inicio' debe ser texto ISO 8601")
     try:
-        fecha = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+        fecha = datetime.fromisoformat(texto)
     except ValueError as e:
         raise ErrorValidacion("'inicio' no es una fecha ISO 8601 válida") from e
     if fecha.tzinfo is None:
-        fecha = fecha.replace(tzinfo=timezone.utc)
+        fecha = fecha.replace(tzinfo=UTC)
     return fecha
 
 
@@ -133,7 +133,7 @@ def validar_evento(datos):
     item = {
         "evento_id": _texto(datos, "evento_id"),
         "nodo": _texto(datos, "nodo"),
-        "inicio": inicio.astimezone(timezone.utc).isoformat(timespec="milliseconds")
+        "inicio": inicio.astimezone(UTC).isoformat(timespec="milliseconds")
         .replace("+00:00", "Z"),
         "dia": inicio.astimezone(_zona()).date().isoformat(),
         "celulares": sorted(set(celulares)),
@@ -186,7 +186,7 @@ def _notificar_evento(item, recibido):
 
 def guardar_evento(datos):
     item = validar_evento(datos)
-    recibido = datetime.now(timezone.utc)
+    recibido = datetime.now(UTC)
     item["recibido"] = recibido.isoformat(timespec="milliseconds").replace(
         "+00:00", "Z"
     )
@@ -232,7 +232,7 @@ def guardar_evento(datos):
 # ------------------------------------------------------------------- heartbeat
 def registrar_heartbeat(datos):
     nodo = _texto(datos, "nodo")
-    ahora = datetime.now(timezone.utc)
+    ahora = datetime.now(UTC)
     valores = {
         ":e": int(time.time()),
         ":h": ahora.isoformat(timespec="seconds").replace("+00:00", "Z"),

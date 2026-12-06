@@ -69,7 +69,7 @@ def resumir(eventos):
 
 
 def _hora_local(iso):
-    fecha = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    fecha = datetime.fromisoformat(iso)
     return fecha.astimezone(_zona()).strftime("%H:%M:%S")
 
 
