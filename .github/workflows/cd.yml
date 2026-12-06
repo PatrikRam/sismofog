@@ -127,7 +127,7 @@ jobs:
   imagen-detector:
     name: push detector a GHCR
     needs: smoke-test
-    if: ${{ inputs.accion != 'destroy' && hashFiles('fog/detector/Dockerfile') != '' }}
+    if: ${{ inputs.accion != 'destroy' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
