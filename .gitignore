@@ -222,7 +222,12 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# SismoFog - Bases de datos SQLite
+# --- SismoFog ---
+fog/.env
+fog/mosquitto/passwd
+fog/data/
+
+# Bases de datos SQLite
 *.db
 *.db-journal
 *.db-wal
@@ -230,3 +235,12 @@ __marimo__/
 
 # Datos persistentes del microservicio eventos-local
 fog/eventos-local/data/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+infra/terraform/.build/

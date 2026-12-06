@@ -1,0 +1,3 @@
+# Solo para aplicar a mano. Copiar a terraform.tfvars (ignorado por git).
+alert_email = "tu-correo@ejemplo.com"
+# api_key   = ""   # vacío: se genera una aleatoria
