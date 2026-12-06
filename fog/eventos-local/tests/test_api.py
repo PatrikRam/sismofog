@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 
 from main import crear_app
 
-
 class TestAPI(unittest.TestCase):
 
     def setUp(self):
@@ -116,9 +115,41 @@ class TestAPI(unittest.TestCase):
         respuesta = self.client.post(
             "/eventos", json=invalido
         )
-
         self.assertEqual(respuesta.status_code, 422)
 
+    def test_evento_interrumpido(self):
+        evento = {
+            **self.evento,
+            "interrumpido": True
+        }
+
+        respuesta = self.client.post("/eventos", json=evento)
+        self.assertEqual(respuesta.status_code, 201)
+
+        pendientes = self.client.get("/eventos/pendientes").json()
+
+        self.assertIs(pendientes[0]["interrumpido"], True)
+
+    def test_evento_no_interrumpido(self):
+        evento = {
+            **self.evento,
+            "interrumpido": False
+        }
+
+        respuesta = self.client.post("/eventos", json=evento)
+        self.assertEqual(respuesta.status_code, 201)
+
+        pendientes = self.client.get("/eventos/pendientes").json()
+
+        self.assertIs(pendientes[0]["interrumpido"], False)
+
+    def test_evento_sin_campo_interrumpido(self):
+        respuesta = self.client.post("/eventos", json=self.evento)
+        self.assertEqual(respuesta.status_code, 201)
+
+        pendientes = self.client.get("/eventos/pendientes").json()
+
+        self.assertNotIn("interrumpido", pendientes[0])
 
 if __name__ == "__main__":
     unittest.main()

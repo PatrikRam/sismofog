@@ -5,6 +5,7 @@ services:
       - "${MQTT_BIND_ADDRESS:-127.0.0.1}:1883:1883"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
     networks:
       - fog-network
     restart: unless-stopped
@@ -29,6 +30,31 @@ services:
       - fog-network
     restart: unless-stopped
 
+  eventos-local:
+    build:
+      context: ./eventos-local
+      dockerfile: Dockerfile
+    environment:
+      MQTT_ENABLED: "true"
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: sismofog-eventos-local
+      MQTT_EVENT_CONFIRMED_TOPIC: "sismo/eventos/confirmado"
+      MQTT_EVENT_FINISHED_TOPIC: "sismo/eventos/finalizado"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - eventos-local-data:/app/data
+    depends_on:
+      - mosquitto
+    networks:
+      - fog-network
+    restart: unless-stopped
+
 networks:
   fog-network:
     driver: bridge
+
+volumes:
+  eventos-local-data:
+  mosquitto-data:

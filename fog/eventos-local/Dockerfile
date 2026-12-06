@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN groupadd --gid 10001 appuser \
     && useradd --uid 10001 --gid 10001 --create-home appuser
 
-COPY main.py outbox.py panel.py alarma.py ./
+COPY main.py outbox.py panel.py alarma.py config.py mqtt_listener.py ./
 COPY static/ ./static/
 
 RUN mkdir -p /app/data \
