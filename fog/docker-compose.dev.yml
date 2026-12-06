@@ -51,6 +51,30 @@ services:
       - fog-network
     restart: unless-stopped
 
+  sincronizador:
+    build:
+      context: ./sincronizador
+      dockerfile: Dockerfile
+      target: runtime
+    image: sismofog-sincronizador:runtime
+    profiles:
+      - cloud
+    environment:
+      EVENTOS_LOCAL_URL: "http://eventos-local:8000"
+      CLOUD_URL: "${CLOUD_URL:-}"
+      API_KEY: "${API_KEY:-}"
+      FOG_NODE_ID: "${FOG_NODE_ID:-fog-1}"
+      HTTP_TIMEOUT_SECONDS: "15"
+      SYNC_INTERVAL_SECONDS: "5"
+      SYNC_BATCH_SIZE: "100"
+      HEARTBEAT_INTERVAL_SECONDS: "60"
+    depends_on:
+      - eventos-local
+    networks:
+      - fog-network
+    restart: "no"
+    stop_grace_period: 60s
+
 networks:
   fog-network:
     driver: bridge
