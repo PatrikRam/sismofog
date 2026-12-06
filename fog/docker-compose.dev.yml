@@ -5,6 +5,7 @@ services:
       - "${MQTT_BIND_ADDRESS:-127.0.0.1}:1883:1883"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
     networks:
       - fog-network
     restart: unless-stopped
@@ -29,6 +30,57 @@ services:
       - fog-network
     restart: unless-stopped
 
+  eventos-local:
+    build:
+      context: ./eventos-local
+      dockerfile: Dockerfile
+    environment:
+      MQTT_ENABLED: "true"
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: sismofog-eventos-local
+      MQTT_EVENT_CONFIRMED_TOPIC: "sismo/eventos/confirmado"
+      MQTT_EVENT_FINISHED_TOPIC: "sismo/eventos/finalizado"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - eventos-local-data:/app/data
+    depends_on:
+      - mosquitto
+    networks:
+      - fog-network
+    restart: unless-stopped
+
+  sincronizador:
+    build:
+      context: ./sincronizador
+      dockerfile: Dockerfile
+      target: runtime
+    image: sismofog-sincronizador:runtime
+    profiles:
+      - cloud
+    environment:
+      EVENTOS_LOCAL_URL: "http://eventos-local:8000"
+      CLOUD_URL: "${CLOUD_URL:-}"
+      API_KEY: "${API_KEY:-}"
+      FOG_NODE_ID: "${FOG_NODE_ID:-fog-1}"
+      HTTP_TIMEOUT_SECONDS: "15"
+      SYNC_INTERVAL_SECONDS: "5"
+      SYNC_BATCH_SIZE: "100"
+      HEARTBEAT_INTERVAL_SECONDS: "60"
+      DETECTOR_URL: "http://detector:8081"
+      DETECTOR_TIMEOUT_SECONDS: "3"
+    depends_on:
+      - eventos-local
+    networks:
+      - fog-network
+    restart: "no"
+    stop_grace_period: 60s
+
 networks:
   fog-network:
     driver: bridge
+
+volumes:
+  eventos-local-data:
+  mosquitto-data:

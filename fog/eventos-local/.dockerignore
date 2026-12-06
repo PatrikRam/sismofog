@@ -1,0 +1,28 @@
+# Entornos virtuales
+.venv/
+venv/
+
+# Archivos generados por Python
+__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Archivos de pruebas generados
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Bases de datos locales
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Configuración privada
+.env
+.env.*
+
+# Otros
+.git/
+*.log

@@ -226,7 +226,15 @@ __marimo__/
 fog/.env
 fog/mosquitto/passwd
 fog/data/
+
+# Bases de datos SQLite
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Datos persistentes del microservicio eventos-local
+fog/eventos-local/data/
 
 # Terraform
 .terraform/

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SismoFog - Monitor local</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #edf3fc;
+            color: #344454;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+        }
+
+        header {
+            background: #245acb;
+            color: white;
+            padding: 22px 30px;
+            border-bottom: 4px solid #1947a6;
+        }
+
+        .cabecera {
+            max-width: 1200px;
+            margin: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 27px;
+            letter-spacing: 1px;
+        }
+
+        header p {
+            margin: 6px 0 0;
+            color: #e0eaff;
+            font-size: 13px;
+        }
+
+        main {
+            max-width: 1200px;
+            margin: 25px auto;
+            padding: 0 20px;
+        }
+
+        h2 {
+            font-size: 18px;
+            color: #193b75;
+        }
+
+        .encabezado-seccion {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .indicadores {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+            margin: 10px 0 28px;
+        }
+
+        .indicador {
+            background: #f0f5ff;
+            border: 1px solid #c5d7f5;
+            border-top: 4px solid #2563eb;
+            border-radius: 6px;
+            padding: 18px;
+        }
+
+        .indicador.pendiente {
+            background: #fff6e5;
+            border-color: #eed5ac;
+            border-top-color: #d97706;
+        }
+
+        .indicador.enviado {
+            background: #eaf9f3;
+            border-color: #b7dfd0;
+            border-top-color: #059669;
+        }
+
+        .indicador p {
+            margin: 0;
+            color: #344454;
+        }
+
+        .indicador strong {
+            display: block;
+            font-size: 32px;
+            color: #2563eb;
+            margin-top: 12px;
+        }
+
+        .indicador.pendiente strong {
+            color: #b45309;
+        }
+
+        .indicador.enviado strong {
+            color: #059669;
+        }
+
+        .verde {
+            color: #00866b;
+        }
+
+        .amarillo {
+            color: #b45309;
+        }
+
+        .rojo {
+            color: #dc2626;
+        }
+
+        .panel {
+            background: white;
+            border: 1px solid #c8d6e8;
+            border-radius: 6px;
+            padding: 18px;
+        }
+
+        .panel h2 {
+            margin-top: 0;
+            padding-bottom: 14px;
+            border-bottom: 1px solid #c8d6e8;
+        }
+
+        .tabla-contenedor {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            white-space: nowrap;
+        }
+
+        th, td {
+            padding: 13px 10px;
+            text-align: left;
+            border-bottom: 1px solid #dce5f0;
+        }
+
+        th {
+            background: #dce9ff;
+            color: #245acb;
+            font-size: 13px;
+        }
+
+        tbody tr:nth-child(even) {
+            background: #f4f8fd;
+        }
+
+        tbody tr:hover {
+            background: #e5efff;
+        }
+
+        #mensaje {
+            font-size: 13px;
+            color: #526b8b;
+        }
+
+        #actualizacion {
+            color: #526b8b;
+            font-size: 12px;
+            margin-top: 18px;
+        }
+
+        footer {
+            border-top: 1px solid #c8d6e8;
+            margin-top: 25px;
+            padding: 15px 0;
+            color: #526b8b;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        @media (max-width: 600px) {
+            .indicadores {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+
+            header {
+                padding: 18px 20px;
+            }
+
+            .monitor {
+                display: none;
+            }
+        }
+
+        .alerta {
+            background: #eaf9f3;
+            border: 1px solid #b7dfd0;
+            border-left: 5px solid #059669;
+            border-radius: 6px;
+            padding: 18px;
+            margin-bottom: 12px;
+            color: #047857;
+        }
+
+        .alerta.activa {
+            background: #fee2e2;
+            border-color: #dc2626;
+            color: #b91c1c;
+        }
+
+        .alerta.desconectada {
+            background: #fff6e5;
+            border-color: #d97706;
+            color: #92400e;
+        }
+
+        .alerta strong {
+            font-size: 18px;
+        }
+
+        .alerta p {
+            margin: 8px 0 0;
+        }
+
+        .controles-sonido {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        #activar-sonido {
+            background: #245acb;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 10px 15px;
+            cursor: pointer;
+        }
+
+        #activar-sonido:hover {
+            background: #1947a6;
+        }
+
+        #activar-sonido:disabled {
+            background: #059669;
+            cursor: default;
+        }
+
+        #estado-sonido {
+            font-size: 13px;
+            color: #526b8b;
+        }
+
+    </style>
+</head>
+
+<body>
+
+<header>
+    <div class="cabecera">
+        <div>
+            <h1>SismoFog</h1>
+            <p>Sistema de detección de vibraciones</p>
+        </div>
+
+        <span class="monitor">Monitor local</span>
+    </div>
+</header>
+
+<main>
+    <section id="panel-alerta"
+            class="alerta desconectada"
+            role="status">
+
+        <strong id="titulo-alerta">
+            Comprobando alertas...
+        </strong>
+
+        <p id="detalle-alerta">
+            Consultando el servicio local
+        </p>
+
+    </section>
+
+    <div class="controles-sonido">
+
+        <button id="activar-sonido" type="button">
+            Activar sonido
+        </button>
+
+        <span id="estado-sonido">
+            Sonido desactivado
+        </span>
+
+    </div>
+
+    <section class="encabezado-seccion">
+        <h2>Resumen del sistema</h2>
+
+        <p>
+            API local:
+            <strong id="estado-fog">Comprobando...</strong>
+        </p>
+    </section>
+
+    <section class="indicadores">
+
+        <div class="indicador">
+            <p>Eventos recientes</p>
+            <strong id="total">--</strong>
+        </div>
+
+        <div class="indicador pendiente">
+            <p>Pendientes de envío</p>
+            <strong id="pendientes">--</strong>
+        </div>
+
+        <div class="indicador enviado">
+            <p>Sincronizados</p>
+            <strong id="sincronizados">--</strong>
+        </div>
+
+    </section>
+
+    <section class="panel">
+
+        <h2>Registro de eventos</h2>
+
+        <div class="tabla-contenedor">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID del evento</th>
+                        <th>Fecha y hora</th>
+                        <th>Sensores</th>
+                        <th>Aceleración</th>
+                        <th>Duración</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+
+                <tbody id="historial"></tbody>
+            </table>
+        </div>
+
+        <p id="mensaje">Cargando eventos...</p>
+
+    </section>
+
+    <p id="actualizacion"></p>
+
+    <footer>
+        <span>SismoFog - Cloud Computing</span>
+        <span>Nodo Fog</span>
+    </footer>
+
+</main>
+
+<script>
+    function agregarCelda(fila, valor, clase = "") {
+        const celda = document.createElement("td");
+
+        celda.textContent = valor;
+        celda.className = clase;
+
+        fila.appendChild(celda);
+    }
+
+    async function actualizarPanel() {
+        const estado = document.getElementById("estado-fog");
+        const mensaje = document.getElementById("mensaje");
+
+        try {
+            const [salud, respuesta] = await Promise.all([
+                fetch("/health", {
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(2500)
+                }),
+                fetch("/eventos?limite=100", {
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(2500)
+                })
+            ]);
+
+            if (!salud.ok || !respuesta.ok) {
+                throw new Error("Error en la API");
+            }
+
+            const registros = await respuesta.json();
+
+            estado.textContent = "Operativa";
+            estado.className = "verde";
+
+            const pendientes = registros.filter(
+                registro => !registro.sincronizado_en
+            ).length;
+
+            document.getElementById("total").textContent =
+                registros.length;
+
+            document.getElementById("pendientes").textContent =
+                pendientes;
+
+            document.getElementById("sincronizados").textContent =
+                registros.length - pendientes;
+
+            const historial = document.getElementById("historial");
+            historial.replaceChildren();
+
+            for (const registro of registros) {
+                const evento = registro.evento;
+                const fila = document.createElement("tr");
+
+                agregarCelda(fila, evento.evento_id);
+
+                agregarCelda(
+                    fila,
+                    new Date(evento.inicio).toLocaleString()
+                );
+
+                agregarCelda(fila, evento.celulares.join(", "));
+                agregarCelda(fila, evento.pga_max + " m/s²");
+                agregarCelda(fila, evento.duracion_s + " s");
+
+                agregarCelda(
+                    fila,
+                    registro.sincronizado_en
+                        ? "Sincronizado"
+                        : "Pendiente",
+                    registro.sincronizado_en
+                        ? "verde"
+                        : "amarillo"
+                );
+
+                historial.appendChild(fila);
+            }
+
+            mensaje.textContent = registros.length === 0
+                ? "No hay eventos registrados."
+                : "Mostrando hasta los últimos 100 eventos.";
+
+            document.getElementById("actualizacion").textContent =
+                "Última actualización: " +
+                new Date().toLocaleTimeString();
+
+        } catch (error) {
+            estado.textContent = "No disponible";
+            estado.className = "rojo";
+
+            mensaje.textContent =
+                "No se pudo conectar con la API local. " +
+                "Los datos pueden estar desactualizados.";
+
+        } finally {
+            setTimeout(actualizarPanel, 3000);
+        }
+    }
+
+    let contextoAudio = null;
+    let sonidoHabilitado = false;
+    let ultimaAlertaSonora = null;
+
+    const botonSonido = document.getElementById("activar-sonido");
+    const estadoSonido = document.getElementById("estado-sonido");
+
+    botonSonido.addEventListener("click", async function () {
+
+        try {
+            if (!contextoAudio) {
+                contextoAudio = new AudioContext();
+            }
+
+            await contextoAudio.resume();
+
+            sonidoHabilitado = contextoAudio.state === "running";
+
+            if (!sonidoHabilitado) {
+                throw new Error("Audio no disponible");
+            }
+
+            botonSonido.textContent = "Sonido habilitado";
+            botonSonido.disabled = true;
+            estadoSonido.textContent = "Notificaciones sonoras activas";
+
+        } catch (error) {
+            estadoSonido.textContent = "No se pudo habilitar el audio";
+        }
+    });
+
+    function reproducirAlarma() {
+
+        if (!sonidoHabilitado || !contextoAudio ||
+            contextoAudio.state !== "running") {
+            return false;
+        }
+
+        const inicio = contextoAudio.currentTime;
+        for (let i = 0; i < 3; i++) {
+
+            const tono = contextoAudio.createOscillator();
+            const volumen = contextoAudio.createGain();
+
+            tono.type = "sine";
+            tono.frequency.value = 700;
+
+            volumen.gain.value = 0.08;
+
+            tono.connect(volumen);
+            volumen.connect(contextoAudio.destination);
+
+            tono.start(inicio + i * 0.4);
+            tono.stop(inicio + i * 0.4 + 0.2);
+        }
+        return true;
+    }
+
+    async function consultarAlerta() {
+
+        const panel = document.getElementById("panel-alerta");
+        const titulo = document.getElementById("titulo-alerta");
+        const detalle = document.getElementById("detalle-alerta");
+
+        try {
+            const respuesta = await fetch("/alertas", {
+                cache: "no-store",
+                signal: AbortSignal.timeout(2500)
+            });
+
+            if (!respuesta.ok) {
+                throw new Error("Error al consultar alertas");
+            }
+
+            const alerta = await respuesta.json();
+
+            if (alerta.activa) {
+
+                panel.className = "alerta activa";
+                titulo.textContent = "VIBRACIÓN CONFIRMADA";
+
+                detalle.textContent =
+                    "Sensores que detectaron: " +
+                    alerta.celulares.join(", ");
+
+                if (alerta.evento_id !== ultimaAlertaSonora) {
+
+                    if (reproducirAlarma()) {
+                        ultimaAlertaSonora = alerta.evento_id;
+                    }
+                }
+
+            } else {
+
+                panel.className = "alerta";
+
+                titulo.textContent = "Sin alertas activas";
+
+                detalle.textContent =
+                    "Monitoreo local de vibraciones";
+            }
+
+        } catch (error) {
+
+            console.warn("Error al consultar alertas:", error);
+
+            panel.className = "alerta desconectada";
+
+            titulo.textContent = "Estado de alerta no disponible";
+
+            detalle.textContent =
+                "No se pudo consultar el servicio local.";
+
+        } finally {
+            setTimeout(consultarAlerta, 250);
+        }
+    }
+
+    consultarAlerta();
+    actualizarPanel();
+</script>
+
+</body>
+</html>
