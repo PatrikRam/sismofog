@@ -1,7 +1,9 @@
 import json
 import unittest
+
 import httpx
 from cliente_cloud import ClienteCloud, ErrorRespuestaCloud
+
 
 class TestClienteCloud(unittest.TestCase):
 
@@ -101,9 +103,8 @@ class TestClienteCloud(unittest.TestCase):
         ]
 
         for evento in casos:
-            with self.subTest(evento=evento):
-                with self.assertRaises(ValueError):
-                    cliente.enviar_evento(evento)
+            with self.subTest(evento=evento), self.assertRaises(ValueError):
+                cliente.enviar_evento(evento)
 
     def test_codigo_evento_inesperado(self):
         cliente = self.crear_cliente(
@@ -162,7 +163,7 @@ class TestClienteCloud(unittest.TestCase):
         for datos in casos:
             with self.subTest(datos=datos):
                 cliente = self.crear_cliente(
-                    lambda request: httpx.Response(
+                    lambda request, datos=datos: httpx.Response(
                         201, json=datos
                     )
                 )
@@ -174,7 +175,7 @@ class TestClienteCloud(unittest.TestCase):
         for codigo in [400, 401, 403, 404, 429, 500, 503]:
             with self.subTest(codigo=codigo):
                 cliente = self.crear_cliente(
-                    lambda request: httpx.Response(codigo)
+                    lambda request, codigo=codigo: httpx.Response(codigo)
                 )
 
                 with self.assertRaises(
@@ -267,7 +268,7 @@ class TestClienteCloud(unittest.TestCase):
         for pendientes in [0, 5]:
             with self.subTest(pendientes=pendientes):
 
-                def handler(request):
+                def handler(request, pendientes=pendientes):
                     self.assertEqual(
                         json.loads(request.content),
                         {
@@ -302,9 +303,8 @@ class TestClienteCloud(unittest.TestCase):
         )
 
         for nodo in ["", " ", None, 123, "a" * 129]:
-            with self.subTest(nodo=nodo):
-                with self.assertRaises(ValueError):
-                    cliente.enviar_heartbeat(nodo)
+            with self.subTest(nodo=nodo), self.assertRaises(ValueError):
+                cliente.enviar_heartbeat(nodo)
 
     def test_pendientes_invalidos(self):
         cliente = self.crear_cliente(
@@ -314,11 +314,10 @@ class TestClienteCloud(unittest.TestCase):
         )
 
         for pendientes in [-1, "5", 1.5, True]:
-            with self.subTest(pendientes=pendientes):
-                with self.assertRaises(ValueError):
-                    cliente.enviar_heartbeat(
-                        "fog-1", pendientes=pendientes
-                    )
+            with self.subTest(pendientes=pendientes), self.assertRaises(ValueError):
+                cliente.enviar_heartbeat(
+                    "fog-1", pendientes=pendientes
+                )
 
     def test_confirmacion_heartbeat_invalida(self):
         casos = [
@@ -339,7 +338,7 @@ class TestClienteCloud(unittest.TestCase):
         for datos in casos:
             with self.subTest(datos=datos):
                 cliente = self.crear_cliente(
-                    lambda request: httpx.Response(
+                    lambda request, datos=datos: httpx.Response(
                         200, json=datos
                     )
                 )
@@ -372,14 +371,13 @@ class TestClienteCloud(unittest.TestCase):
 
     def test_api_key_obligatoria(self):
         for api_key in ["", "   ", None]:
-            with self.subTest(api_key=api_key):
-                with self.assertRaises(ValueError):
-                    self.crear_cliente(
-                        lambda request: self.fail(
-                            "No debe realizarse una solicitud HTTP"
-                        ),
-                        api_key=api_key
-                    )
+            with self.subTest(api_key=api_key), self.assertRaises(ValueError):
+                self.crear_cliente(
+                    lambda request: self.fail(
+                        "No debe realizarse una solicitud HTTP"
+                    ),
+                    api_key=api_key
+                )
 
     def test_timeout_heartbeat(self):
         def handler(request):
@@ -392,6 +390,87 @@ class TestClienteCloud(unittest.TestCase):
 
         with self.assertRaises(httpx.ReadTimeout):
             cliente.enviar_heartbeat("fog-1")
+
+
+    def verificar_payload_heartbeat(self, esperado, **argumentos):
+        def handler(request):
+            self.assertEqual(request.method, "POST")
+            self.assertEqual(request.url.path, "/heartbeat")
+            datos = json.loads(request.content)
+
+            self.assertEqual(datos, esperado)
+
+            if "detector_activo" in esperado:
+                self.assertIs(
+                    datos["detector_activo"],
+                    esperado["detector_activo"]
+                )
+
+            return httpx.Response(
+                200,
+                json={
+                    "nodo": "fog-1",
+                    "estado": "activo"
+                }
+            )
+
+        cliente = self.crear_cliente(handler)
+
+        resultado = cliente.enviar_heartbeat(
+            "fog-1",
+            **argumentos
+        )
+
+        self.assertEqual(
+            resultado,
+            {"nodo": "fog-1", "estado": "activo"}
+        )
+
+    def test_heartbeat_detector_activo(self):
+        self.verificar_payload_heartbeat(
+            {"nodo": "fog-1", "detector_activo": True},
+            detector_activo=True
+        )
+
+    def test_heartbeat_detector_inactivo(self):
+        self.verificar_payload_heartbeat(
+            {"nodo": "fog-1", "detector_activo": False},
+            detector_activo=False
+        )
+
+    def test_heartbeat_detector_omitido(self):
+        self.verificar_payload_heartbeat(
+            {"nodo": "fog-1"},
+            detector_activo=None
+        )
+
+    def test_heartbeat_detector_y_pendientes(self):
+        self.verificar_payload_heartbeat(
+            {
+                "nodo": "fog-1",
+                "pendientes": 5,
+                "detector_activo": False
+            },
+            pendientes=5,
+            detector_activo=False
+        )
+
+    def test_heartbeat_detector_tipo_invalido(self):
+        cliente = self.crear_cliente(
+            lambda request: self.fail(
+                "No debe realizar una solicitud HTTP"
+            )
+        )
+
+        for valor in ["true", "false", 0, 1, [], {}]:
+            with (
+                self.subTest(valor=valor),
+                self.assertRaises(ValueError)
+            ):
+                cliente.enviar_heartbeat(
+                    "fog-1",
+                    detector_activo=valor
+                )
 
 if __name__ == "__main__":
     unittest.main()

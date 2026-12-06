@@ -1,20 +1,18 @@
 import json
-import unittest
 import sqlite3
-
+import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from fastapi.testclient import TestClient
-
 import config
-
+import paho.mqtt.client as mqtt
+from fastapi.testclient import TestClient
 from main import crear_app
 from mqtt_listener import MQTTListener, ResultadoMQTT
-from datetime import datetime, timedelta
-import paho.mqtt.client as mqtt
+
 
 class TestMQTT(unittest.TestCase):
 
@@ -406,19 +404,17 @@ class TestMQTT(unittest.TestCase):
             side_effect=sqlite3.OperationalError(
                 "database is locked"
             )
+        ), self.assertLogs(
+            "mqtt_listener",
+            level="ERROR"
         ):
 
-            with self.assertLogs(
-                "mqtt_listener",
-                level="ERROR"
-            ):
-
-                resultado = (
-                    self.listener.procesar_resultado(
-                        config.MQTT_EVENT_FINISHED_TOPIC,
-                        payload
-                    )
+            resultado = (
+                self.listener.procesar_resultado(
+                    config.MQTT_EVENT_FINISHED_TOPIC,
+                    payload
                 )
+            )
 
         self.assertEqual(
             resultado,
@@ -786,16 +782,14 @@ class TestMQTT(unittest.TestCase):
             side_effect=sqlite3.OperationalError(
                 "database is locked"
             )
+        ), self.assertLogs(
+            "mqtt_listener",
+            level="WARNING"
         ):
 
-            with self.assertLogs(
-                "mqtt_listener",
-                level="WARNING"
-            ):
-
-                self.listener.on_message(
-                    cliente, None, mensaje
-                )
+            self.listener.on_message(
+                cliente, None, mensaje
+            )
 
         cliente.ack.assert_not_called()
 

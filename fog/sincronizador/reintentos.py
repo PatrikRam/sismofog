@@ -1,6 +1,7 @@
 import logging
 import math
 from threading import Event
+
 import httpx
 
 logger = logging.getLogger(__name__)

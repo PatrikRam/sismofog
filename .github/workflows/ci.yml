@@ -1,3 +1,4 @@
+
 name: CI
 on: pull_request
 
@@ -6,20 +7,56 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: "**/requirements*.txt"
-      - run: pip install ruff pytest numpy paho-mqtt boto3 "moto[dynamodb,sns]"
-      - run: ruff check fog cloud tools
-      - run: pytest fog cloud -q
+
+      - name: Instalar dependencias
+        run: >
+          python -m pip install
+          -r fog/detector/requirements.txt
+          -r fog/eventos-local/requirements.txt
+          -r fog/eventos-local/requirements-dev.txt
+          -r fog/sincronizador/requirements.txt
+          boto3 "moto[dynamodb,sns,s3]"
+
+      - name: Calidad de codigo con Ruff
+        run: python -m ruff check fog cloud tools
+
+      - name: Pruebas del detector
+        run: python -m pytest tests -q
+        working-directory: fog/detector
+
+      - name: Pruebas de eventos-local
+        run: python -m unittest discover -s tests -q
+        working-directory: fog/eventos-local
+
+      - name: Pruebas del sincronizador
+        run: python -m unittest discover -s tests -q
+        working-directory: fog/sincronizador
+
+      - name: Pruebas de Cloud
+        run: python -m pytest cloud -q
 
   docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t detector fog/detector
+
+      - name: Construir detector
+        run: docker build -t detector fog/detector
+
+      - name: Construir eventos-local
+        run: docker build -t eventos-local fog/eventos-local
+
+      - name: Construir y probar sincronizador
+        run: docker build --target pruebas -t sincronizador:pruebas fog/sincronizador
+
+      - name: Construir runtime del sincronizador
+        run: docker build --target runtime -t sincronizador:runtime fog/sincronizador
 
   terraform:
     runs-on: ubuntu-latest

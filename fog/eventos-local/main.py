@@ -1,21 +1,14 @@
 from contextlib import asynccontextmanager
-
-from fastapi import FastAPI, HTTPException, Query, Response
-from pydantic import (
-    AwareDatetime,
-    BaseModel,
-    Field,
-    StrictBool,
-    field_validator
-)
-
-from outbox import Outbox
-from panel import router as panel_router
-from alarma import Alarma
+from datetime import UTC, datetime
 
 import config
+from alarma import Alarma
+from fastapi import FastAPI, HTTPException, Query, Response
 from mqtt_listener import MQTTListener
-from datetime import datetime, timezone
+from outbox import Outbox
+from panel import router as panel_router
+from pydantic import AwareDatetime, BaseModel, Field, StrictBool, field_validator
+
 
 class Evento(BaseModel):
     evento_id: str = Field(min_length=1, pattern=r"\S")
@@ -104,7 +97,7 @@ class EventoFinalizadoMQTT(Evento):
 
 def ahora_utc():
 
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def validar_vigencia_alerta(alerta):

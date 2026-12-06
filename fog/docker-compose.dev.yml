@@ -68,6 +68,8 @@ services:
       SYNC_INTERVAL_SECONDS: "5"
       SYNC_BATCH_SIZE: "100"
       HEARTBEAT_INTERVAL_SECONDS: "60"
+      DETECTOR_URL: "http://detector:8081"
+      DETECTOR_TIMEOUT_SECONDS: "3"
     depends_on:
       - eventos-local
     networks:

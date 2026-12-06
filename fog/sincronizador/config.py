@@ -1,8 +1,8 @@
 import math
 import os
-
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
+
 
 @dataclass(frozen=True)
 class Configuracion:
@@ -14,6 +14,8 @@ class Configuracion:
     api_key: str = field(repr=False)
     fog_node_id: str
     heartbeat_interval_seconds: float
+    detector_url: str = ""
+    detector_timeout_seconds: float = 3.0
 
 def leer_numero_positivo(nombre, predeterminado):
     valor = float(os.getenv(nombre, str(predeterminado)))
@@ -113,6 +115,19 @@ def cargar_configuracion(*, exigir_cloud=False):
         "HEARTBEAT_INTERVAL_SECONDS", 60
     )
 
+    detector_url = os.getenv("DETECTOR_URL", "").strip()
+
+    if detector_url:
+        detector_url = validar_url(
+            detector_url,
+            "DETECTOR_URL",
+            {"http", "https"}
+        )
+
+    detector_timeout_seconds = leer_numero_positivo(
+        "DETECTOR_TIMEOUT_SECONDS", 3
+    )
+
     return Configuracion(
         eventos_local_url=eventos_local_url,
         http_timeout_seconds=http_timeout_seconds,
@@ -121,5 +136,7 @@ def cargar_configuracion(*, exigir_cloud=False):
         cloud_url=cloud_url,
         api_key=api_key,
         fog_node_id=fog_node_id,
-        heartbeat_interval_seconds=heartbeat_interval_seconds
+        heartbeat_interval_seconds=heartbeat_interval_seconds,
+        detector_url=detector_url,
+        detector_timeout_seconds=detector_timeout_seconds
     )

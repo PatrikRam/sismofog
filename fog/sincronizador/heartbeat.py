@@ -2,12 +2,11 @@ import logging
 import math
 from threading import Event
 from time import monotonic
+
 import httpx
 from cliente_cloud import ClienteCloud, ErrorRespuestaCloud
-from reintentos import (
-    ReintentoCancelado,
-    ejecutar_con_reintentos
-)
+from cliente_detector import ClienteDetector
+from reintentos import ReintentoCancelado, ejecutar_con_reintentos
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +19,8 @@ class Heartbeat:
         intervalo=60,
         *,
         detener=None,
-        max_intentos=3
+        max_intentos=3,
+        cliente_detector: ClienteDetector | None = None
     ):
         if (
             not isinstance(nodo, str)
@@ -43,6 +43,7 @@ class Heartbeat:
             )
 
         self.cliente_cloud = cliente_cloud
+        self.cliente_detector = cliente_detector
         self.nodo = nodo
         self.intervalo = intervalo
         self.max_intentos = max_intentos
@@ -51,11 +52,22 @@ class Heartbeat:
             detener if detener is not None else Event()
         )
 
+    def _enviar_intento(self):
+        if self.cliente_detector is None:
+            return self.cliente_cloud.enviar_heartbeat(
+                self.nodo
+            )
+
+        detector_activo = self.cliente_detector.consultar_estado()
+
+        return self.cliente_cloud.enviar_heartbeat(
+            self.nodo,
+            detector_activo=detector_activo
+        )
+
     def enviar_una_vez(self):
         confirmacion = ejecutar_con_reintentos(
-            lambda: self.cliente_cloud.enviar_heartbeat(
-                self.nodo
-            ),
+            self._enviar_intento,
             max_intentos=self.max_intentos,
             detener=self.detener
         )

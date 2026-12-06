@@ -17,6 +17,7 @@ from consenso import ConsensusDetector, ConsensusResult
 from deduplicacion import SampleDeduplicator
 from eventos import EventPublisher
 from receptor import ValidationError, parse_message
+from salud import EstadoDetector, servidor_salud  #importado de salud.py
 from sta_lta import StaLtaManager
 
 logging.basicConfig(
@@ -320,7 +321,6 @@ def handle_shutdown(signum, frame):
 
     running = False
 
-
 def main():
     signal.signal(signal.SIGINT, handle_shutdown)
     signal.signal(signal.SIGTERM, handle_shutdown)
@@ -338,75 +338,94 @@ def main():
     reconnect_delay = 1
     last_monitor_time = time.monotonic()
 
+    estado_salud = EstadoDetector(tiempo_maximo=10.0)
+
     logger.info("Starting SismoFog detector")
 
-    try:
-        while running:
-            try:
-                if not client.is_connected():
-                    client.connect(
-                        MQTT_HOST,
-                        MQTT_PORT,
-                        MQTT_KEEPALIVE,
+    with servidor_salud(estado_salud):
+        logger.info("Health server started on port 8081")
+
+        try:
+            while running:
+                try:
+                    if not client.is_connected():
+                        estado_salud.marcar_no_operativo()
+
+                        client.connect(
+                            MQTT_HOST,
+                            MQTT_PORT,
+                            MQTT_KEEPALIVE,
+                        )
+
+                        # Wait for the MQTT connection acknowledgment
+                        connection_deadline = time.monotonic() + 5
+
+                        while (
+                            running
+                            and not client.is_connected()
+                            and time.monotonic() < connection_deadline
+                        ):
+                            rc = client.loop(timeout=0.2)
+
+                            if rc != mqtt.MQTT_ERR_SUCCESS:
+                                raise ConnectionError(
+                                    f"MQTT connection error: {rc}"
+                                )
+
+                        if not running:
+                            break
+
+                        if not client.is_connected():
+                            raise ConnectionError(
+                                "MQTT connection timeout"
+                            )
+
+                        reconnect_delay = 1
+
+                    rc = client.loop(timeout=0.1)
+
+                    if rc != mqtt.MQTT_ERR_SUCCESS:
+                        raise ConnectionError(f"MQTT loop error: {rc}")
+
+                    current_time = time.monotonic()
+
+                    if current_time - last_monitor_time >= MONITOR_INTERVAL_SECONDS:
+                        monitor_devices(client)
+
+                        last_monitor_time = current_time
+
+                    if running and client.is_connected():
+                        estado_salud.marcar_operativo()
+                    else:
+                        estado_salud.marcar_no_operativo()
+
+                except (OSError, ConnectionError) as exc:
+                    estado_salud.marcar_no_operativo()
+
+                    logger.warning(
+                        "MQTT connection error: %s | Retrying in %s seconds",
+                        exc,
+                        reconnect_delay,
                     )
 
-                    # Wait for the MQTT connection acknowledgment
-                    connection_deadline = time.monotonic() + 5
+                    client.disconnect()
 
-                    while (
-                        running
-                        and not client.is_connected()
-                        and time.monotonic() < connection_deadline
-                    ):
-                        rc = client.loop(timeout=0.2)
+                    retry_deadline = time.monotonic() + reconnect_delay
 
-                        if rc != mqtt.MQTT_ERR_SUCCESS:
-                            raise ConnectionError(f"MQTT connection error: {rc}")
+                    while running and time.monotonic() < retry_deadline:
+                        time.sleep(0.1)
 
-                    if not running:
-                        break
+                    reconnect_delay = min(
+                        reconnect_delay * 2,
+                        30,
+                    )
 
-                    if not client.is_connected():
-                        raise ConnectionError("MQTT connection timeout")
+        finally:
+            estado_salud.marcar_no_operativo()
 
-                    reconnect_delay = 1
+            client.disconnect()
 
-                rc = client.loop(timeout=0.1)
-
-                if rc != mqtt.MQTT_ERR_SUCCESS:
-                    raise ConnectionError(f"MQTT loop error: {rc}")
-
-                current_time = time.monotonic()
-
-                if current_time - last_monitor_time >= MONITOR_INTERVAL_SECONDS:
-                    monitor_devices(client)
-
-                    last_monitor_time = current_time
-
-            except (OSError, ConnectionError) as exc:
-                logger.warning(
-                    "MQTT connection error: %s | Retrying in %s seconds",
-                    exc,
-                    reconnect_delay,
-                )
-
-                client.disconnect()
-
-                retry_deadline = time.monotonic() + reconnect_delay
-
-                while running and time.monotonic() < retry_deadline:
-                    time.sleep(0.1)
-
-                reconnect_delay = min(
-                    reconnect_delay * 2,
-                    30,
-                )
-
-    finally:
-        client.disconnect()
-
-        logger.info("SismoFog detector stopped")
-
+            logger.info("SismoFog detector stopped")
 
 if __name__ == "__main__":
     main()

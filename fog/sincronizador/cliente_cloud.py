@@ -1,5 +1,6 @@
 import httpx
 
+
 class ErrorRespuestaCloud(RuntimeError):
     pass
 
@@ -66,7 +67,8 @@ class ClienteCloud:
 
     def enviar_evento(self, evento):
         if not isinstance(evento, dict):
-            raise ValueError(
+            # Se conserva ValueError por el contrato de validacion.
+            raise ValueError(  # noqa: TRY004
                 "El evento debe ser un diccionario"
             )
 
@@ -97,7 +99,12 @@ class ClienteCloud:
 
         return datos
 
-    def enviar_heartbeat(self, nodo, pendientes=None):
+    def enviar_heartbeat(
+        self,
+        nodo,
+        pendientes=None,
+        detector_activo=None
+    ):
         if not self._texto_valido(nodo):
             raise ValueError(
                 "Identificador de nodo invalido"
@@ -115,6 +122,15 @@ class ClienteCloud:
                 )
 
             datos["pendientes"] = pendientes
+
+        if detector_activo is not None:
+            if not isinstance(detector_activo, bool):
+                # Mantiene el contrato de validacion del cliente.
+                raise ValueError(
+                    "Detector activo debe ser un booleano"
+                )
+
+            datos["detector_activo"] = detector_activo
 
         respuesta = self._post(
             "/heartbeat",

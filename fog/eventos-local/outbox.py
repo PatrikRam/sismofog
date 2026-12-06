@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -86,7 +86,7 @@ class Outbox:
         ]
 
     def marcar_sincronizado(self, evento_id):
-        fecha = datetime.now(timezone.utc).isoformat()
+        fecha = datetime.now(UTC).isoformat()
 
         with closing(sqlite3.connect(self.ruta_db)) as conexion, conexion:
             cursor = conexion.execute("""

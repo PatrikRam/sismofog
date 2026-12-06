@@ -3,7 +3,6 @@ from pathlib import Path
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
 
-
 router = APIRouter()
 
 DIRECTORIO = Path(__file__).resolve().parent

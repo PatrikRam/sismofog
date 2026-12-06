@@ -3,9 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 from alarma import Alarma
+from fastapi.testclient import TestClient
 from main import crear_app
 
 

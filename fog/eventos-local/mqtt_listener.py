@@ -1,13 +1,11 @@
 import json
 import logging
-
-import paho.mqtt.client as mqtt
-
-import config
 from enum import Enum
-
 from threading import Event, Thread
 from time import monotonic
+
+import config
+import paho.mqtt.client as mqtt
 
 logger = logging.getLogger(__name__)
 
@@ -310,11 +308,11 @@ class MQTTListener:
             )
 
             if not isinstance(datos, dict):
-                raise ValueError(
+                raise TypeError(
                     "El mensaje debe ser un objeto JSON"
                 )
 
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, TypeError):
 
             logger.warning(
                 "Mensaje MQTT invalido"

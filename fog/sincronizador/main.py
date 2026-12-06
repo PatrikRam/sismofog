@@ -1,13 +1,16 @@
 import logging
 import signal
+from contextlib import ExitStack
 from threading import Event, Thread
+
 import httpx
-from config import cargar_configuracion
-from cliente_local import ClienteLocal, ErrorRespuestaLocal
 from cliente_cloud import ClienteCloud, ErrorRespuestaCloud
-from sincronizacion import Sincronizador
+from cliente_detector import ClienteDetector
+from cliente_local import ClienteLocal, ErrorRespuestaLocal
+from config import cargar_configuracion
 from heartbeat import Heartbeat
 from reintentos import ReintentoCancelado
+from sincronizacion import Sincronizador
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +79,9 @@ def ejecutar_servicio(config, detener):
             base_url=config.cloud_url,
             timeout=config.http_timeout_seconds,
             follow_redirects=False
-        ) as http_cloud_heartbeat
+        ) as http_cloud_heartbeat,
+
+        ExitStack() as recursos
     ):
 
         cliente_local = ClienteLocal(http_local)
@@ -91,6 +96,20 @@ def ejecutar_servicio(config, detener):
             config.api_key
         )
 
+        cliente_detector = None
+
+        if config.detector_url:
+            http_detector = recursos.enter_context(
+                httpx.Client(
+                    base_url=config.detector_url,
+                    timeout=config.detector_timeout_seconds,
+                    follow_redirects=False,
+                    trust_env=False
+                )
+            )
+
+            cliente_detector = ClienteDetector(http_detector)
+
         sincronizador = Sincronizador(
             cliente_local,
             cliente_cloud_eventos,
@@ -102,7 +121,8 @@ def ejecutar_servicio(config, detener):
             cliente_cloud_heartbeat,
             config.fog_node_id,
             intervalo=config.heartbeat_interval_seconds,
-            detener=detener
+            detener=detener,
+            cliente_detector=cliente_detector
         )
 
         fallos_heartbeat = []
@@ -116,7 +136,8 @@ def ejecutar_servicio(config, detener):
                         "Heartbeat finalizado inesperadamente"
                     )
 
-            except Exception as error:
+            # Captura final para detener el servicio si falla el heartbeat.
+            except Exception as error:  # noqa: BLE001
                 fallos_heartbeat.append(type(error).__name__)
 
                 logger.error(
@@ -198,7 +219,8 @@ def main():
     try:
         ejecutar_servicio(config, detener)
 
-    except Exception as error:
+    # Captura final para garantizar una salida controlada.
+    except Exception as error:  # noqa: BLE001
         logger.error(
             "Fallo inesperado del sincronizador: %s",
             type(error).__name__

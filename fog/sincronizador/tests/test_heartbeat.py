@@ -1,10 +1,13 @@
 import unittest
 from threading import Event
 from unittest.mock import Mock, call, patch
+
 import httpx
 from cliente_cloud import ClienteCloud, ErrorRespuestaCloud
+from cliente_detector import ClienteDetector
 from heartbeat import Heartbeat
 from reintentos import ReintentoCancelado
+
 
 class TestHeartbeat(unittest.TestCase):
 
@@ -74,9 +77,8 @@ class TestHeartbeat(unittest.TestCase):
         ]
 
         for nodo in valores:
-            with self.subTest(nodo=nodo):
-                with self.assertRaises(ValueError):
-                    Heartbeat(self.cliente, nodo)
+            with self.subTest(nodo=nodo), self.assertRaises(ValueError):
+                Heartbeat(self.cliente, nodo)
 
     def test_intervalo_invalido(self):
         valores = [
@@ -87,19 +89,17 @@ class TestHeartbeat(unittest.TestCase):
         ]
 
         for intervalo in valores:
-            with self.subTest(intervalo=intervalo):
-                with self.assertRaises(ValueError):
-                    self.crear_heartbeat(
-                        intervalo=intervalo
-                    )
+            with self.subTest(intervalo=intervalo), self.assertRaises(ValueError):
+                self.crear_heartbeat(
+                    intervalo=intervalo
+                )
 
     def test_maximo_intentos_invalido(self):
         for valor in [0, -1, True, 1.5, "3"]:
-            with self.subTest(valor=valor):
-                with self.assertRaises(ValueError):
-                    self.crear_heartbeat(
-                        max_intentos=valor
-                    )
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                self.crear_heartbeat(
+                    max_intentos=valor
+                )
 
     def test_recuperacion_automatica(self):
         self.cliente.enviar_heartbeat.side_effect = [
@@ -285,6 +285,102 @@ class TestHeartbeat(unittest.TestCase):
         )
 
         self.detener.wait.assert_called_once_with(5)
+
+
+class TestHeartbeatConDetector(unittest.TestCase):
+
+    def setUp(self):
+        self.cloud = Mock(spec=ClienteCloud)
+        self.detector = Mock(spec=ClienteDetector)
+        self.detener = Event()
+
+        self.cloud.enviar_heartbeat.return_value = {
+            "nodo": "fog-1",
+            "estado": "activo"
+        }
+
+        self.heartbeat = Heartbeat(
+            self.cloud,
+            "fog-1",
+            detener=self.detener,
+            cliente_detector=self.detector
+        )
+
+    def test_detector_activo_inactivo_y_recuperado(self):
+        self.detector.consultar_estado.side_effect = [
+            True, False, True
+        ]
+
+        for _ in range(3):
+            self.heartbeat.enviar_una_vez()
+
+        self.assertEqual(
+            self.cloud.enviar_heartbeat.call_args_list,
+            [
+                call("fog-1", detector_activo=True),
+                call("fog-1", detector_activo=False),
+                call("fog-1", detector_activo=True)
+            ]
+        )
+
+        self.assertEqual(
+            self.detector.consultar_estado.call_count,
+            3
+        )
+
+    def test_reintento_actualiza_estado_detector(self):
+        self.detector.consultar_estado.side_effect = [
+            False, True
+        ]
+
+        self.cloud.enviar_heartbeat.side_effect = [
+            httpx.ConnectError("Fallo temporal"),
+            {"nodo": "fog-1", "estado": "activo"}
+        ]
+
+        with patch.object(
+            self.detener,
+            "wait",
+            return_value=False
+        ):
+            resultado = self.heartbeat.enviar_una_vez()
+
+        self.assertEqual(
+            resultado,
+            {"nodo": "fog-1", "estado": "activo"}
+        )
+
+        self.assertEqual(
+            self.cloud.enviar_heartbeat.call_args_list,
+            [
+                call("fog-1", detector_activo=False),
+                call("fog-1", detector_activo=True)
+            ]
+        )
+
+    def test_detector_no_disponible_envia_heartbeat(self):
+        def handler(request):
+            raise httpx.ConnectError(
+                "Detector no disponible",
+                request=request
+            )
+
+        with httpx.Client(
+            base_url="http://detector:8081",
+            transport=httpx.MockTransport(handler)
+        ) as cliente:
+            heartbeat = Heartbeat(
+                self.cloud,
+                "fog-1",
+                cliente_detector=ClienteDetector(cliente)
+            )
+
+            heartbeat.enviar_una_vez()
+
+        self.cloud.enviar_heartbeat.assert_called_once_with(
+            "fog-1",
+            detector_activo=False
+        )
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,8 @@ RUN groupadd --gid 10001 appuser \
     && useradd --uid 10001 --gid 10001 --create-home appuser
 
 COPY config.py cliente_local.py cliente_cloud.py \
-     sincronizacion.py reintentos.py heartbeat.py main.py ./
+     cliente_detector.py sincronizacion.py reintentos.py \
+     heartbeat.py main.py ./
 
 # Etapa de pruebas
 FROM base AS pruebas

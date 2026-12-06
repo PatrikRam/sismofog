@@ -1,5 +1,7 @@
 from urllib.parse import quote
+
 import httpx
+
 
 class ErrorRespuestaLocal(RuntimeError):
     pass

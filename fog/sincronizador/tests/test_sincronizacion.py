@@ -1,12 +1,14 @@
 import json
 import unittest
-import httpx
-from cliente_local import ClienteLocal
-from cliente_cloud import ClienteCloud, ErrorRespuestaCloud
-from sincronizacion import Sincronizador, ResultadoCiclo
 from threading import Event
 from unittest.mock import Mock, call
+
+import httpx
+from cliente_cloud import ClienteCloud, ErrorRespuestaCloud
+from cliente_local import ClienteLocal
 from reintentos import ReintentoCancelado
+from sincronizacion import ResultadoCiclo, Sincronizador
+
 
 class TestSincronizacion(unittest.TestCase):
 
@@ -201,9 +203,8 @@ class TestSincronizacion(unittest.TestCase):
 
     def test_limite_invalido(self):
         for limite in [0, -1, 1001, "10", True]:
-            with self.subTest(limite=limite):
-                with self.assertRaises(ValueError):
-                    self.crear_sincronizador(limite=limite)
+            with self.subTest(limite=limite), self.assertRaises(ValueError):
+                self.crear_sincronizador(limite=limite)
 
         self.assertEqual(self.llamadas, [])
 

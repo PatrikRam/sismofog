@@ -1,6 +1,8 @@
 import unittest
+
 import httpx
 from cliente_local import ClienteLocal, ErrorRespuestaLocal
+
 
 class TestClienteLocal(unittest.TestCase):
 
@@ -59,9 +61,8 @@ class TestClienteLocal(unittest.TestCase):
         )
 
         for limite in [0, -1, 1001, "10", 1.5, True]:
-            with self.subTest(limite=limite):
-                with self.assertRaises(ValueError):
-                    cliente.consultar_pendientes(limite)
+            with self.subTest(limite=limite), self.assertRaises(ValueError):
+                cliente.consultar_pendientes(limite)
 
     def test_respuesta_no_es_lista(self):
         cliente = self.crear_cliente(
@@ -87,7 +88,7 @@ class TestClienteLocal(unittest.TestCase):
         for evento in casos:
             with self.subTest(evento=evento):
                 cliente = self.crear_cliente(
-                    lambda request: httpx.Response(
+                    lambda request, evento=evento: httpx.Response(
                         200, json=[evento]
                     )
                 )
@@ -199,9 +200,8 @@ class TestClienteLocal(unittest.TestCase):
         )
 
         for evento_id in ["", " ", None, 123, "/", ".", ".."]:
-            with self.subTest(evento_id=evento_id):
-                with self.assertRaises(ValueError):
-                    cliente.marcar_sincronizado(evento_id)
+            with self.subTest(evento_id=evento_id), self.assertRaises(ValueError):
+                cliente.marcar_sincronizado(evento_id)
 
     def test_confirmacion_invalida(self):
         casos = [
@@ -228,7 +228,7 @@ class TestClienteLocal(unittest.TestCase):
         for datos in casos:
             with self.subTest(datos=datos):
                 cliente = self.crear_cliente(
-                    lambda request: httpx.Response(
+                    lambda request, datos=datos: httpx.Response(
                         200, json=datos
                     )
                 )

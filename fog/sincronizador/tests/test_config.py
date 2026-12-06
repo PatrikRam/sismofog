@@ -1,6 +1,5 @@
 import os
 import unittest
-
 from unittest.mock import patch
 
 from config import cargar_configuracion
@@ -25,6 +24,8 @@ class TestConfiguracion(unittest.TestCase):
             self.assertEqual(
                 config.heartbeat_interval_seconds, 60
             )
+            self.assertEqual(config.detector_url, "")
+            self.assertEqual(config.detector_timeout_seconds, 3)
 
     def test_variables_personalizadas(self):
         variables = {
@@ -35,7 +36,9 @@ class TestConfiguracion(unittest.TestCase):
             "CLOUD_URL": "https://api.example.com/",
             "API_KEY": "clave-de-prueba",
             "FOG_NODE_ID": "fog-2",
-            "HEARTBEAT_INTERVAL_SECONDS": "30"
+            "HEARTBEAT_INTERVAL_SECONDS": "30",
+            "DETECTOR_URL": "http://detector:8081/",
+            "DETECTOR_TIMEOUT_SECONDS": "2.5"
         }
 
         with patch.dict(os.environ, variables, clear=True):
@@ -59,6 +62,13 @@ class TestConfiguracion(unittest.TestCase):
             self.assertEqual(
                 config.heartbeat_interval_seconds, 30
             )
+            self.assertEqual(
+                config.detector_url,
+                "http://detector:8081"
+            )
+            self.assertEqual(
+                config.detector_timeout_seconds, 2.5
+            )
 
     def test_url_local_invalida(self):
         valores = [
@@ -72,47 +82,39 @@ class TestConfiguracion(unittest.TestCase):
         ]
 
         for valor in valores:
-            with self.subTest(valor=valor):
-                with patch.dict(
-                    os.environ,
-                    {"EVENTOS_LOCAL_URL": valor},
-                    clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+            with self.subTest(valor=valor), patch.dict(
+                os.environ,
+                {"EVENTOS_LOCAL_URL": valor},
+                clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
 
     def test_timeout_invalido(self):
         for valor in ["0", "-1", "abc", "nan", "inf"]:
-            with self.subTest(valor=valor):
-                with patch.dict(
-                    os.environ,
-                    {"HTTP_TIMEOUT_SECONDS": valor},
-                    clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+            with self.subTest(valor=valor), patch.dict(
+                os.environ,
+                {"HTTP_TIMEOUT_SECONDS": valor},
+                clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
 
     def test_intervalo_sync_invalido(self):
         for valor in ["0", "-1", "abc", "nan", "inf"]:
-            with self.subTest(valor=valor):
-                with patch.dict(
-                    os.environ,
-                    {"SYNC_INTERVAL_SECONDS": valor},
-                    clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+            with self.subTest(valor=valor), patch.dict(
+                os.environ,
+                {"SYNC_INTERVAL_SECONDS": valor},
+                clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
 
     def test_lote_invalido(self):
         for valor in ["0", "-1", "1001", "abc", "2.5"]:
-            with self.subTest(valor=valor):
-                with patch.dict(
-                    os.environ,
-                    {"SYNC_BATCH_SIZE": valor},
-                    clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+            with self.subTest(valor=valor), patch.dict(
+                os.environ,
+                {"SYNC_BATCH_SIZE": valor},
+                clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
 
     def test_url_cloud_invalida(self):
         valores = [
@@ -123,17 +125,15 @@ class TestConfiguracion(unittest.TestCase):
         ]
 
         for valor in valores:
-            with self.subTest(valor=valor):
-                with patch.dict(
-                    os.environ,
-                    {
-                        "CLOUD_URL": valor,
-                        "API_KEY": "clave-de-prueba"
-                    },
-                    clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+            with self.subTest(valor=valor), patch.dict(
+                os.environ,
+                {
+                    "CLOUD_URL": valor,
+                    "API_KEY": "clave-de-prueba"
+                },
+                clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
 
     def test_configuracion_cloud_incompleta(self):
         casos = [
@@ -142,17 +142,14 @@ class TestConfiguracion(unittest.TestCase):
         ]
 
         for variables in casos:
-            with self.subTest(variables=variables):
-                with patch.dict(
-                    os.environ, variables, clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+            with self.subTest(variables=variables), patch.dict(
+                os.environ, variables, clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
 
     def test_configuracion_cloud_obligatoria(self):
-        with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaises(ValueError):
-                cargar_configuracion(exigir_cloud=True)
+        with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
+            cargar_configuracion(exigir_cloud=True)
 
     def test_api_key_oculta(self):
         variables = {
@@ -174,25 +171,66 @@ class TestConfiguracion(unittest.TestCase):
 
     def test_nodo_invalido(self):
         for valor in ["", "   ", "a" * 129]:
-            with self.subTest(valor=valor):
-                with patch.dict(
-                    os.environ,
-                    {"FOG_NODE_ID": valor},
-                    clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+            with self.subTest(valor=valor), patch.dict(
+                os.environ,
+                {"FOG_NODE_ID": valor},
+                clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
 
     def test_intervalo_heartbeat_invalido(self):
         for valor in ["0", "-1", "abc", "nan", "inf"]:
-            with self.subTest(valor=valor):
-                with patch.dict(
+            with self.subTest(valor=valor), patch.dict(
+                os.environ,
+                {"HEARTBEAT_INTERVAL_SECONDS": valor},
+                clear=True
+            ), self.assertRaises(ValueError):
+                cargar_configuracion()
+
+    def test_detector_url_vacia(self):
+        with patch.dict(
+            os.environ,
+            {"DETECTOR_URL": "   "},
+            clear=True
+        ):
+            config = cargar_configuracion()
+
+            self.assertEqual(config.detector_url, "")
+
+    def test_detector_url_invalida(self):
+        valores = [
+            "direccion-invalida",
+            "ftp://detector",
+            "http://detector:99999",
+            "http://usuario:clave@detector",
+            "http://detector?parametro=1",
+            "http://detector#fragmento"
+        ]
+
+        for valor in valores:
+            with (
+                self.subTest(valor=valor),
+                patch.dict(
                     os.environ,
-                    {"HEARTBEAT_INTERVAL_SECONDS": valor},
+                    {"DETECTOR_URL": valor},
                     clear=True
-                ):
-                    with self.assertRaises(ValueError):
-                        cargar_configuracion()
+                ),
+                self.assertRaises(ValueError)
+            ):
+                cargar_configuracion()
+
+    def test_detector_timeout_invalido(self):
+        for valor in ["0", "-1", "abc", "nan", "inf"]:
+            with (
+                self.subTest(valor=valor),
+                patch.dict(
+                    os.environ,
+                    {"DETECTOR_TIMEOUT_SECONDS": valor},
+                    clear=True
+                ),
+                self.assertRaises(ValueError)
+            ):
+                cargar_configuracion()
 
 
 if __name__ == "__main__":

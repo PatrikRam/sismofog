@@ -1,15 +1,12 @@
 import unittest
 from threading import Event
 from unittest.mock import Mock, call
-import httpx
-from cliente_local import ErrorRespuestaLocal
-from cliente_cloud import ErrorRespuestaCloud
 
-from reintentos import (
-    ReintentoCancelado,
-    es_error_transitorio,
-    ejecutar_con_reintentos
-)
+import httpx
+from cliente_cloud import ErrorRespuestaCloud
+from cliente_local import ErrorRespuestaLocal
+from reintentos import ReintentoCancelado, ejecutar_con_reintentos, es_error_transitorio
+
 
 class TestReintentos(unittest.TestCase):
 
@@ -208,12 +205,11 @@ class TestReintentos(unittest.TestCase):
         operacion = Mock()
 
         for valor in [0, -1, True, 1.5, "3"]:
-            with self.subTest(valor=valor):
-                with self.assertRaises(ValueError):
-                    ejecutar_con_reintentos(
-                        operacion,
-                        max_intentos=valor
-                    )
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                ejecutar_con_reintentos(
+                    operacion,
+                    max_intentos=valor
+                )
 
         operacion.assert_not_called()
 
@@ -232,13 +228,12 @@ class TestReintentos(unittest.TestCase):
             with self.subTest(
                 inicial=inicial,
                 maxima=maxima
-            ):
-                with self.assertRaises(ValueError):
-                    ejecutar_con_reintentos(
-                        operacion,
-                        espera_inicial=inicial,
-                        espera_maxima=maxima
-                    )
+            ), self.assertRaises(ValueError):
+                ejecutar_con_reintentos(
+                    operacion,
+                    espera_inicial=inicial,
+                    espera_maxima=maxima
+                )
 
         operacion.assert_not_called()
 

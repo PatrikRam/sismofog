@@ -50,6 +50,50 @@ docker compose -f fog/docker-compose.dev.yml up --build -d
 docker compose -f fog/docker-compose.dev.yml ps
 ```
 
+
+### 5.1. Verificar el estado operativo del detector
+
+El detector dispone de un endpoint HTTP interno de salud:
+
+- Método: GET.
+- Endpoint: `/health`.
+- Puerto interno: 8081.
+- Formato de respuesta: JSON.
+
+| Código HTTP | Respuesta | Significado |
+|---|---|---|
+| 200 | `{"detector_activo": true}` | Detector operativo y conectado a MQTT. |
+| 503 | `{"detector_activo": false}` | Detector sin disponibilidad operativa confirmada. |
+
+Para consultar el estado desde el propio contenedor:
+
+```bash
+docker compose -f fog/docker-compose.dev.yml exec -T detector python -c "import http.client; c=http.client.HTTPConnection('127.0.0.1',8081,timeout=5); c.request('GET','/health'); r=c.getresponse(); print(r.status,r.read().decode()); c.close()"
+```
+
+El endpoint comprueba la conexión MQTT y la actividad reciente
+del ciclo principal del detector, con un límite de vigencia de
+10 segundos.
+
+El sincronizador consulta este endpoint mediante la dirección
+`http://detector:8081` dentro de la red Docker e incorpora el
+resultado en el heartbeat enviado a Cloud.
+
+El puerto 8081 no se publica hacia el equipo anfitrión ni
+hacia Internet.
+
+Si el detector se detiene o pierde su conexión MQTT, el
+sincronizador puede continuar enviando heartbeats con
+`detector_activo: false`.
+
+Se verificaron mediante Docker la disponibilidad del endpoint,
+la caída y recuperación del detector y la reconexión automática
+después de una interrupción de Mosquitto.
+
+Esta comprobación no certifica la precisión del algoritmo de
+detección ni la disponibilidad de los dispositivos IoT.
+
+
 ## 6. Visualizar los logs
 
 ### Todos los servicios

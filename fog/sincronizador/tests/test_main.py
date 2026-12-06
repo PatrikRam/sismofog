@@ -1,14 +1,18 @@
+import json
 import os
 import unittest
+from dataclasses import replace
 from threading import Event
 from unittest.mock import Mock, call, patch
+
 import httpx
-from config import Configuracion
-from cliente_local import ErrorRespuestaLocal
 from cliente_cloud import ErrorRespuestaCloud
-from sincronizacion import Sincronizador, ResultadoCiclo
-from reintentos import ReintentoCancelado
+from cliente_local import ErrorRespuestaLocal
+from config import Configuracion
 from main import ejecutar_ciclos, ejecutar_servicio, main
+from reintentos import ReintentoCancelado
+from sincronizacion import ResultadoCiclo, Sincronizador
+
 
 class TestCiclos(unittest.TestCase):
 
@@ -266,13 +270,12 @@ class TestServicio(unittest.TestCase):
             patch(
                 "main.Heartbeat.ejecutar",
                 return_value=None
-            )
+            ), self.assertRaises(RuntimeError)
         ):
-            with self.assertRaises(RuntimeError):
-                ejecutar_servicio(
-                    self.config,
-                    self.detener
-                )
+            ejecutar_servicio(
+                self.config,
+                self.detener
+            )
 
         self.assertTrue(self.detener.is_set())
 
@@ -293,19 +296,126 @@ class TestServicio(unittest.TestCase):
                 side_effect=RuntimeError(
                     "Fallo inesperado de sincronizacion"
                 )
-            )
+            ), self.assertRaises(RuntimeError)
         ):
-            with self.assertRaises(RuntimeError):
-                ejecutar_servicio(
-                    self.config,
-                    self.detener
-                )
+            ejecutar_servicio(
+                self.config,
+                self.detener
+            )
 
         self.assertTrue(self.detener.is_set())
 
         self.assertTrue(
             all(cliente.is_closed for cliente in clientes)
         )
+
+
+    def verificar_servicio_con_detector(self, activo):
+        self.config = replace(
+            self.config,
+            detector_url="http://detector:8081",
+            detector_timeout_seconds=3.0
+        )
+
+        heartbeat_recibido = Event()
+        detector_consultado = Event()
+
+        def responder_local(request):
+            try:
+                self.assertTrue(
+                    heartbeat_recibido.wait(3),
+                    "No se recibio el heartbeat"
+                )
+
+                return httpx.Response(200, json=[])
+
+            finally:
+                self.detener.set()
+
+        def responder_detector(request):
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(request.url.path, "/health")
+            self.assertNotIn("x-api-key", request.headers)
+
+            detector_consultado.set()
+
+            return httpx.Response(
+                200 if activo else 503,
+                json={"detector_activo": activo}
+            )
+
+        def responder_heartbeat(request):
+            self.assertTrue(detector_consultado.is_set())
+
+            self.assertEqual(
+                request.headers["x-api-key"],
+                "clave-de-prueba"
+            )
+
+            datos = json.loads(request.content)
+
+            self.assertEqual(datos["nodo"], "fog-1")
+            self.assertIs(datos["detector_activo"], activo)
+
+            heartbeat_recibido.set()
+
+            return httpx.Response(
+                200,
+                json={
+                    "nodo": "fog-1",
+                    "estado": "activo"
+                }
+            )
+
+        clientes = self.crear_clientes(
+            handler_local=responder_local,
+            handler_heartbeat=responder_heartbeat
+        )
+
+        cliente_detector = httpx.Client(
+            base_url=self.config.detector_url,
+            transport=httpx.MockTransport(
+                responder_detector
+            )
+        )
+
+        self.addCleanup(cliente_detector.close)
+        clientes.append(cliente_detector)
+
+        with patch(
+            "main.httpx.Client",
+            side_effect=clientes
+        ) as constructor:
+            ejecutar_servicio(
+                self.config,
+                self.detener
+            )
+
+        self.assertEqual(constructor.call_count, 4)
+
+        self.assertEqual(
+            constructor.call_args_list[-1],
+            call(
+                base_url="http://detector:8081",
+                timeout=3.0,
+                follow_redirects=False,
+                trust_env=False
+            )
+        )
+
+        self.assertTrue(detector_consultado.is_set())
+        self.assertTrue(heartbeat_recibido.is_set())
+        self.assertTrue(self.detener.is_set())
+
+        self.assertTrue(
+            all(cliente.is_closed for cliente in clientes)
+        )
+
+    def test_servicio_con_detector_activo(self):
+        self.verificar_servicio_con_detector(True)
+
+    def test_servicio_con_detector_inactivo(self):
+        self.verificar_servicio_con_detector(False)
 
 
 class TestMain(unittest.TestCase):

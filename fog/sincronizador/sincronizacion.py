@@ -1,9 +1,10 @@
 import logging
 from dataclasses import dataclass
 from threading import Event
+
 import httpx
-from cliente_local import ClienteLocal
 from cliente_cloud import ClienteCloud
+from cliente_local import ClienteLocal
 from reintentos import ejecutar_con_reintentos
 
 logger = logging.getLogger(__name__)
