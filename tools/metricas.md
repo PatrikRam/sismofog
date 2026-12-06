@@ -91,13 +91,26 @@ Detener el contenedor detector 4 min. ¿La λ vigía avisó por correo? Sí / No
 
 ## 7. Escalabilidad del Fog (simulador)
 
-`python tools/simulador.py --modo sacudida --celulares N --host IP_LAPTOP`
+Celulares virtuales con `tools/simulador.py` en modo sacudida (30 s, evento a los 15 s),
+contra el detector real en Docker. El simulador y el detector corren en la misma laptop,
+por lo que el CPU incluye parte de la carga del simulador y el retraso no incluye red Wi-Fi.
 
-| Celulares | CPU del detector (%) | Retraso de alarma (ms) |
-|---|---|---|
-| 3 | | |
-| 10 | | |
-| 30 | | |
+`python tools/simulador.py --modo sacudida --celulares N --duracion 30 --evento-en 15`
 
-## Conclusiones
--
+CPU medido con `docker stats` cada 2 s (se reporta el máximo). Retraso = tiempo entre el
+primer disparo y la confirmación del consenso.
+
+| Celulares | CPU máx. (%) | Retraso de alarma (ms) | Celulares en el evento |
+|---|---|---|---|
+| 3 | 5.68 | 70 | 3 de 3 |
+| 10 | 22.73 | 60 | 10 de 10 |
+| 30 | 31.40 | 3 | 30 de 30 |
+
+Lecturas de CPU:
+- 3 celulares: 0.15, 4.09, 3.99, 4.52, 5.04, 5.68, 5.44, 4.33, 4.62, 4.41
+- 10 celulares: 0.10, 0.07, 0.12, 0.09, 3.24, 13.69, 17.51, 22.73
+- 30 celulares: 0.08, 0.13, 2.41, 21.39, 31.40, 29.88, 31.33, 25.02, 29.66, 26.72
+
+Conclusión: el CPU crece con el número de celulares (5.7 % → 22.7 % → 31.4 %) pero sin
+acercarse a la saturación. El retraso varía entre 3 y 60-70 ms según qué dos celulares
+cruzan primero el umbral; no sigue una tendencia con el número de celulares.
