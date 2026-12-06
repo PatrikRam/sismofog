@@ -2,7 +2,8 @@
 
 Rutas (API Gateway HTTP API, payload v2):
     POST /eventos    -> guarda el evento (idempotente por evento_id) y avisa por SNS
-    POST /heartbeat  -> actualiza el último latido del nodo Fog
+    POST /heartbeat  -> actualiza el último latido del nodo Fog y el estado del
+                        detector (detector_activo), que revisa la λ vigía
 
 Variables de entorno:
     TABLA_EVENTOS   tabla DynamoDB de eventos (clave: evento_id)
@@ -142,6 +143,11 @@ def validar_evento(datos):
     duracion = _numero(datos, "duracion_s", obligatorio=False)
     if duracion is not None:
         item["duracion_s"] = duracion
+    interrumpido = datos.get("interrumpido")
+    if interrumpido is not None:
+        if not isinstance(interrumpido, bool):
+            raise ErrorValidacion("'interrumpido' debe ser true o false")
+        item["interrumpido"] = interrumpido
     return item
 
 
@@ -197,8 +203,11 @@ def guardar_evento(datos):
         if "duracion_s" in item and "duracion_s" not in existente:
             tabla.update_item(
                 Key={"evento_id": item["evento_id"]},
-                UpdateExpression="SET duracion_s = :d",
-                ExpressionAttributeValues={":d": item["duracion_s"]},
+                UpdateExpression="SET duracion_s = :d, interrumpido = :i",
+                ExpressionAttributeValues={
+                    ":d": item["duracion_s"],
+                    ":i": item.get("interrumpido", False),
+                },
             )
         if not existente.get("notificado"):
             _notificar_evento(existente, recibido)
@@ -231,9 +240,20 @@ def registrar_heartbeat(datos):
     }
     expresion = "SET ultimo_heartbeat_epoch = :e, ultimo_heartbeat = :h, estado = :a"
     pendientes = datos.get("pendientes")
-    if isinstance(pendientes, int) and not isinstance(pendientes, bool):
+    if pendientes is not None:
+        if isinstance(pendientes, bool) or not isinstance(pendientes, int) or (
+            pendientes < 0
+        ):
+            raise ErrorValidacion("'pendientes' debe ser un entero >= 0")
         expresion += ", pendientes = :p"
         valores[":p"] = pendientes
+    detector_activo = datos.get("detector_activo")
+    if detector_activo is not None:
+        if not isinstance(detector_activo, bool):
+            raise ErrorValidacion("'detector_activo' debe ser true o false")
+        # La λ vigía compara este valor con estado_detector y avisa por SNS.
+        expresion += ", detector_activo = :d"
+        valores[":d"] = detector_activo
 
     anterior = _tabla_nodos().update_item(
         Key={"nodo": nodo},

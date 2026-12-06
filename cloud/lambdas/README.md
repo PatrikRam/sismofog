@@ -9,9 +9,9 @@ No tienen dependencias externas: solo `boto3`, que ya viene en el runtime de Lam
 | `ingesta/` | API Gateway `POST /eventos` y `POST /heartbeat` | Valida y guarda el evento (sin duplicar por `evento_id`), envía el correo por SNS. Registra el heartbeat del nodo Fog y avisa cuando vuelve a conectarse. |
 | `consulta/` | API Gateway `GET /eventos?dia=AAAA-MM-DD[&nodo=fog-1]` | Devuelve el historial del día (por defecto, hoy en hora de Perú). |
 | `reporte/` | EventBridge Scheduler, diario 23:55 `America/Lima` | Genera `s3://<bucket>/<AAAA-MM-DD>.html` con el resumen del día. |
-| `vigia/` | EventBridge Scheduler, `rate(2 minutes)` | Si un nodo no envía heartbeat en más de 3 min, lo marca `caido` y avisa por SNS (una sola vez). |
+| `vigia/` | EventBridge Scheduler, `rate(2 minutes)` | Avisa por SNS (una vez por cambio) si un nodo no envía heartbeat en más de 3 min, o si el heartbeat llega con `detector_activo: false`; también avisa cuando el detector se recupera. |
 
-## Contrato con la Persona 1 (Terraform)
+## Contrato con Josué (Terraform)
 
 ### Tablas DynamoDB (on-demand)
 
@@ -61,30 +61,86 @@ POST /heartbeat  -> ingesta
 GET  /eventos    -> consulta
 ```
 
-## Contrato con la Persona 2 (nodo Fog)
+## Contrato con Angela y Evelyn (nodo Fog → AWS)
 
-**`POST /eventos`**, header `x-api-key: <clave>`:
+URL base: `terraform output api_url` (Josué). Todas las peticiones usan HTTPS,
+`Content-Type: application/json` y el header **`x-api-key: <clave>`**.
+
+### 1. `POST /eventos`
 
 ```json
 {
-  "evento_id": "fog-1-20261130T151503200Z",
+  "evento_id": "fog-1-3f2a9c...",
   "nodo": "fog-1",
   "inicio": "2026-11-30T15:15:03.200Z",
-  "duracion_s": 3.1,
   "celulares": ["A", "C"],
   "pga_max": 0.42,
-  "r_max": 5.6
+  "r_max": 5.6,
+  "duracion_s": 3.1,
+  "interrumpido": false
 }
 ```
 
-- `duracion_s` es opcional. Si el evento se envía primero sin duración y después
-  con el mismo `evento_id` y con `duracion_s`, se completa el registro sin duplicarlo
-  ni reenviar el correo.
-- Respuestas: **`201`** guardado (también si ya existía: `"duplicado": true`, así el
-  uploader lo puede borrar de su cola SQLite) · `400` JSON inválido · `401` API key incorrecta.
+| Campo | Tipo | Obligatorio | Regla |
+|---|---|:-:|---|
+| `evento_id` | texto | sí | 1–128 caracteres; es la clave de idempotencia |
+| `nodo` | texto | sí | 1–128 caracteres |
+| `inicio` | texto | sí | ISO 8601 con zona (`Z` o `±hh:mm`) |
+| `celulares` | lista de textos | sí | al menos 1 |
+| `pga_max`, `r_max` | número | sí | ≥ 0 |
+| `duracion_s` | número | no | ≥ 0; llega en el evento *finalizado* |
+| `interrumpido` | booleano | no | `true`/`false`; llega en el evento *finalizado* |
 
-**`POST /heartbeat`**, cada minuto: `{"nodo": "fog-1", "pendientes": 0}`.
-`pendientes` (tamaño de la cola offline) es opcional. Responde `200`.
+Los campos que no estén en la tabla se ignoran.
+
+**Respuestas**
+
+| Caso | Código | Cuerpo |
+|---|---|---|
+| Evento nuevo guardado | `201` | `{"evento_id": "...", "duplicado": false}` |
+| Evento repetido (mismo `evento_id`) | `201` | `{"evento_id": "...", "duplicado": true}` |
+
+Con `201`, en ambos casos, el evento se puede **borrar de la cola SQLite**.
+Un repetido no se duplica ni reenvía el correo. Si el repetido trae
+`duracion_s`/`interrumpido` y el guardado no los tenía, se completan.
+
+### 2. `POST /heartbeat` (cada minuto)
+
+```json
+{"nodo": "fog-1", "pendientes": 0, "detector_activo": true}
+```
+
+| Campo | Tipo | Obligatorio | Regla |
+|---|---|:-:|---|
+| `nodo` | texto | sí | 1–128 caracteres |
+| `pendientes` | entero | no | ≥ 0; eventos en la cola offline |
+| `detector_activo` | booleano | no (recomendado) | estado del contenedor detector |
+
+Respuesta: **`200`** `{"nodo": "fog-1", "estado": "activo"}`.
+
+**Qué hace la λ vigía con esto (cada 2 min):**
+- **Nodo caído:** si no llega *ningún* heartbeat en más de 3 min (laptop, sincronizador
+  o internet caídos) → correo *"nodo fog-1 sin conexion"*. Al volver el heartbeat →
+  correo *"nodo fog-1 reconectado"*.
+- **Detector caído:** si el heartbeat llega con `detector_activo: false` → correo
+  *"detector caido en fog-1"*. Cuando vuelve a llegar `true` → *"detector recuperado"*.
+  Si el campo no se envía, no se evalúa el detector.
+
+Cómo decidir `detector_activo` lo define el nodo Fog (por ejemplo: `false` si el
+sincronizador lleva más de 30 s sin ver mensajes o estado del detector). Así, la
+prueba 4b de `tools/metricas.md` (detener solo el contenedor detector) se detecta
+aunque el sincronizador siga enviando heartbeats.
+
+### 3. Errores
+
+| Código | Quién lo genera | Cuerpo | ¿Reintentar? |
+|---|---|---|---|
+| `400` | Lambda: JSON inválido o campo incorrecto | `{"error": "<motivo>"}` | **No**: el dato está mal; registrar y apartar |
+| `401` | Lambda: falta o no coincide `x-api-key` | `{"error": "API key inválida o ausente"}` | **No**: revisar `.env` |
+| `404` | API Gateway: ruta inexistente | `{"message": "Not Found"}` | No |
+| `429` | API Gateway: límite de peticiones (throttling) | `{"message": "Too Many Requests"}` | **Sí**, con espera |
+| `500` / `503` | Lambda con error o no disponible | `{"message": "Internal Server Error"}` / `"Service Unavailable"` | **Sí**, con espera |
+| sin respuesta | red caída / timeout | — | **Sí**: mantener en la cola |
 
 ## Pruebas
 
@@ -95,4 +151,4 @@ pytest cloud -q
 
 Usan AWS simulado con `moto`, así que no hace falta una cuenta ni credenciales.
 Cubren: validación, idempotencia, correo SNS, evento atrasado (offline), heartbeat,
-reconexión, consulta por día y nodo, reporte HTML en S3 y detección de nodo caído.
+reconexión, consulta por día y nodo, reporte HTML en S3, nodo caído y detector caído.

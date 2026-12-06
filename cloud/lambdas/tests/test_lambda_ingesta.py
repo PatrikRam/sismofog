@@ -58,8 +58,11 @@ def test_evento_finalizado_completa_la_duracion(ingesta):
     ingesta.handler(peticion("POST /eventos", inicial), None)
     assert "duracion_s" not in _item(EVENTO["evento_id"])
 
-    ingesta.handler(peticion("POST /eventos", EVENTO), None)
-    assert float(_item(EVENTO["evento_id"])["duracion_s"]) == 3.1
+    finalizado = {**EVENTO, "interrumpido": True}
+    ingesta.handler(peticion("POST /eventos", finalizado), None)
+    item = _item(EVENTO["evento_id"])
+    assert float(item["duracion_s"]) == 3.1
+    assert item["interrumpido"] is True
 
 
 def test_evento_atrasado_avisa_el_retraso(ingesta, correos):
@@ -78,6 +81,7 @@ def test_evento_atrasado_avisa_el_retraso(ingesta, correos):
         {"pga_max": -1},
         {"r_max": "5.6"},
         {"pga_max": True},
+        {"interrumpido": "no"},
     ],
 )
 def test_evento_invalido_responde_400(ingesta, cambio):
@@ -127,6 +131,27 @@ def test_heartbeat_de_nodo_caido_avisa_reconexion(ingesta, correos):
     assert correos()[0][0] == "SismoFog: nodo fog-1 reconectado"
 
 
-def test_heartbeat_sin_nodo_responde_400(ingesta):
-    r = ingesta.handler(peticion("POST /heartbeat", {}), None)
+def test_heartbeat_guarda_estado_del_detector(ingesta):
+    r = ingesta.handler(
+        peticion("POST /heartbeat", {"nodo": "fog-1", "detector_activo": False}), None
+    )
+    assert json.loads(r["body"]) == {"nodo": "fog-1", "estado": "activo"}
+    nodo = boto3.resource("dynamodb").Table("sismofog-nodos").get_item(
+        Key={"nodo": "fog-1"}
+    )["Item"]
+    assert nodo["detector_activo"] is False
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        {},
+        {"nodo": ""},
+        {"nodo": "fog-1", "detector_activo": "si"},
+        {"nodo": "fog-1", "pendientes": -1},
+        {"nodo": "fog-1", "pendientes": "3"},
+    ],
+)
+def test_heartbeat_invalido_responde_400(ingesta, cuerpo):
+    r = ingesta.handler(peticion("POST /heartbeat", cuerpo), None)
     assert r["statusCode"] == 400
