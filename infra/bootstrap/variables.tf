@@ -25,6 +25,11 @@ variable "github_branch" {
 variable "alert_email" {
   description = "Correo para las alertas de presupuesto y de SismoFog (SNS). No se sube al repo: va en terraform.tfvars."
   type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email)) && !strcontains(var.alert_email, "ejemplo")
+    error_message = "Pon tu correo real en terraform.tfvars (no el de ejemplo)."
+  }
 }
 
 variable "presupuesto_usd" {
