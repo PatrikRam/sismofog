@@ -13,7 +13,7 @@ COMPOSE = ["docker", "compose", "-f", "fog/docker-compose.dev.yml"]
 
 def contar_confirmados():
     salida = subprocess.run(
-        COMPOSE + ["logs", "detector"], capture_output=True, text=True
+        COMPOSE + ["logs", "detector"], check=False, capture_output=True, text=True
     ).stdout
     return salida.count("CONSENSUS CONFIRMED")
 
