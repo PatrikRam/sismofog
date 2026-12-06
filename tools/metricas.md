@@ -1,11 +1,15 @@
 # Métricas SismoFog
 
-Fecha de las pruebas: ____
+Fecha de las pruebas: 06/12/2026
 Equipo: 3 celulares + laptop Fog + AWS us-east-2
 
 ## 1. Falso positivo
 Golpear junto a un solo celular, 10 veces. Esperado: 0 eventos.
 
+**Con simulador** (celulares virtuales, `tools/repetir.py`, 10 corridas): 0 / 10 falsos positivos
+
+**Con celulares físicos:**
+
 | Intento | Celulares disparados | ¿Evento confirmado? |
 |---|---|---|
 | 1 | | |
@@ -19,11 +23,15 @@ Golpear junto a un solo celular, 10 veces. Esperado: 0 eventos.
 | 9 | | |
 | 10 | | |
 
-Resultado: ___ / 10 falsos positivos
+Resultado físico: ___ / 10 falsos positivos
 
 ## 2. Detección
 Sacudir la mesa, 10 veces. Esperado: 9 o más detectados.
 
+**Con simulador** (celulares virtuales, `tools/repetir.py`, 10 corridas): 10 / 10 detectados
+
+**Con celulares físicos:**
+
 | Intento | Celulares disparados | ¿Evento confirmado? |
 |---|---|---|
 | 1 | | |
@@ -37,7 +45,7 @@ Sacudir la mesa, 10 veces. Esperado: 9 o más detectados.
 | 9 | | |
 | 10 | | |
 
-Resultado: ___ / 10 detectados
+Resultado físico: ___ / 10 detectados
 
 ## 3. Latencia local vs cloud
 
