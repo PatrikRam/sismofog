@@ -16,6 +16,20 @@ variable "github_repo" {
   default     = "PatrikRam/sismofog"
 }
 
+variable "github_sub_prefixes" {
+  description = <<-EOT
+    Prefijos del claim "sub" del token OIDC que se aceptan. El repo usa el
+    formato inmutable de GitHub (repo:OWNER@OWNER_ID/REPO@REPO_ID); se deja
+    también el clásico por si se desactiva. Ver:
+    gh api repos/PatrikRam/sismofog/actions/oidc/customization/sub
+  EOT
+  type        = list(string)
+  default = [
+    "repo:PatrikRam@104391546/sismofog@1483908695",
+    "repo:PatrikRam/sismofog",
+  ]
+}
+
 variable "github_branch" {
   description = "Rama que puede desplegar (cd.yml solo corre al fusionar aquí)."
   type        = string
