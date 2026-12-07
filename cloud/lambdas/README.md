@@ -35,6 +35,14 @@ No tienen dependencias externas: solo `boto3`, que ya viene en el runtime de Lam
 | `INDICE_DIA` (opcional, por defecto `por_dia`) | | ✔ | ✔ | |
 | `MINUTOS_SIN_HEARTBEAT` (opcional, por defecto `3`) | | | | ✔ |
 | `TZ_OFFSET_HORAS` (opcional, por defecto `-5`) | ✔ | ✔ | ✔ | ✔ |
+| `NODOS_SIN_ALERTA` (opcional, por defecto `k6`) | ✔ | | | |
+| `ALERTAS_EVENTOS` (opcional, por defecto `true`) | ✔ | | | |
+
+> **Correos en pruebas de carga:** los eventos de los nodos listados en
+> `NODOS_SIN_ALERTA` (por defecto `k6`, el que usa `tools/carga.js`) se guardan
+> normalmente, pero **no envían correo**. Con `ALERTAS_EVENTOS=false` no se envía
+> correo de ningún evento (las alertas de nodo/detector caído de la vigía siguen
+> activas). No hace falta cambiar el Terraform para que k6 no llene el correo.
 
 > **Sobre la API key:** las HTTP API de API Gateway no tienen API keys nativas
 > (solo las REST API). Por eso `ingesta` y `consulta` validan el header

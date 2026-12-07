@@ -155,3 +155,38 @@ def test_heartbeat_guarda_estado_del_detector(ingesta):
 def test_heartbeat_invalido_responde_400(ingesta, cuerpo):
     r = ingesta.handler(peticion("POST /heartbeat", cuerpo), None)
     assert r["statusCode"] == 400
+
+
+# ------------------------------------------- sin correo en pruebas de carga
+def _evento_k6(n):
+    return {**EVENTO, "evento_id": f"k6-1-{n}", "nodo": "k6"}
+
+
+def test_eventos_de_k6_se_guardan_sin_correo(ingesta, correos):
+    for n in range(5):
+        r = ingesta.handler(peticion("POST /eventos", _evento_k6(n)), None)
+        assert r["statusCode"] == 201
+    ingesta.handler(peticion("POST /eventos", _evento_k6(0)), None)  # repetido
+
+    assert _item("k6-1-0")["nodo"] == "k6"
+    assert correos() == []
+
+
+def test_evento_real_sigue_enviando_correo(ingesta, correos):
+    ingesta.handler(peticion("POST /eventos", _evento_k6(1)), None)
+    ingesta.handler(peticion("POST /eventos", EVENTO), None)
+    assert [a for a, _ in correos()] == ["SismoFog: vibracion confirmada en fog-1"]
+
+
+def test_nodos_sin_alerta_configurables(ingesta, correos, monkeypatch):
+    monkeypatch.setenv("NODOS_SIN_ALERTA", "carga, fog-1")
+    ingesta.handler(peticion("POST /eventos", EVENTO), None)
+    assert correos() == []
+
+
+def test_alertas_eventos_false_apaga_todos_los_correos(ingesta, correos, monkeypatch):
+    monkeypatch.setenv("ALERTAS_EVENTOS", "false")
+    r = ingesta.handler(peticion("POST /eventos", EVENTO), None)
+    assert r["statusCode"] == 201
+    assert _item(EVENTO["evento_id"]) is not None
+    assert correos() == []
