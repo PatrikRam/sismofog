@@ -11,6 +11,10 @@ Variables de entorno:
     SNS_TOPIC_ARN   tópico SNS de alertas por correo
     API_KEY         (opcional) si existe, se exige en el header x-api-key
     TZ_OFFSET_HORAS (opcional) zona horaria para "dia" y correos; -5 = Perú
+    ALERTAS_EVENTOS (opcional) "false" = guarda eventos sin enviar correo; por
+                    defecto "true"
+    NODOS_SIN_ALERTA (opcional) nodos separados por coma cuyos eventos se guardan
+                    sin correo (pruebas de carga); por defecto "k6"
 """
 
 import base64
@@ -170,6 +174,14 @@ def _mensaje_alerta(item, recibido):
     return "\n".join(lineas)
 
 
+def debe_alertar(nodo):
+    """False para pruebas de carga: el evento se guarda, pero sin correo."""
+    if os.environ.get("ALERTAS_EVENTOS", "true").strip().lower() == "false":
+        return False
+    silenciados = os.environ.get("NODOS_SIN_ALERTA", "k6")
+    return nodo not in {n.strip() for n in silenciados.split(",") if n.strip()}
+
+
 def _notificar_evento(item, recibido):
     """Publica en SNS y marca el evento como notificado."""
     _sns().publish(
@@ -209,18 +221,21 @@ def guardar_evento(datos):
                     ":i": item.get("interrumpido", False),
                 },
             )
-        if not existente.get("notificado"):
+        if not existente.get("notificado") and debe_alertar(existente["nodo"]):
             _notificar_evento(existente, recibido)
         logger.info(json.dumps({"accion": "duplicado", "evento_id": item["evento_id"]}))
         return _respuesta(201, {"evento_id": item["evento_id"], "duplicado": True})
 
-    _notificar_evento(item, recibido)
+    alertado = debe_alertar(item["nodo"])
+    if alertado:
+        _notificar_evento(item, recibido)
     logger.info(
         json.dumps(
             {
                 "accion": "evento_guardado",
                 "evento_id": item["evento_id"],
                 "nodo": item["nodo"],
+                "correo": alertado,
                 "retraso_s": round((recibido - parsear_fecha(item["inicio"]))
                                    .total_seconds(), 3),
             }
