@@ -27,7 +27,16 @@ ALLOWED_DEVICES = frozenset(
 
 # SensorCast configuration
 SENSORCAST_CLIENT_PREFIX = "sismofog-phone-"
-SENSORCAST_SENSOR_TYPE = 10
+SENSORCAST_SENSOR_TYPE = 10  # Linear Acceleration (sin gravedad)
+# Accelerometer (incluye gravedad). Se acepta para celulares sin giroscopio,
+# que no ofrecen Linear Acceleration; el detector le resta la gravedad.
+SENSORCAST_ACCELEROMETER_TYPE = 1
+SENSORCAST_SOURCE_ACCELEROMETER = "sensorcast-acc"
+
+# Filtro de gravedad: constante de tiempo del pasa-bajos que estima la
+# gravedad. Debe ser mucho mayor que el periodo de las vibraciones (~0.1 s)
+# para no "comérselas".
+GRAVITY_TIME_CONSTANT_SECONDS = float(os.getenv("GRAVITY_TIME_CONSTANT_SECONDS", "1.0"))
 
 # STA/LTA configuration
 SAMPLE_RATE = 50
