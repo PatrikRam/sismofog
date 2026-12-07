@@ -80,15 +80,22 @@ Detener el contenedor detector 4 min. ¿La λ vigía avisó por correo? Sí / No
 
 ## 6. Escalabilidad serverless (k6)
 
-`k6 run -e API_URL=... -e API_KEY=... tools/carga.js`
+`k6 run -e API_URL=... -e API_KEY=... tools/carga.js` (50 usuarios virtuales máx., 60 s)
 
 | Dato | Valor |
 |---|---|
 | Usuarios virtuales máx. | 50 |
-| Peticiones totales | |
-| Tasa de error | |
-| Latencia p95 (ms) | |
+| Peticiones totales | 15 957 (265 por segundo) |
+| Respuestas 201 (aceptadas) | 1 231 (7.7 %) |
+| Respuestas 429 (limitadas) | 14 726 (92.3 %) |
+| Latencia p95, todas las peticiones | 176 ms |
+| Latencia p95, solo las aceptadas | 212 ms |
 
+Límite configurado en API Gateway (Terraform de P1): 20 peticiones/s con ráfaga de 40.
+Las peticiones aceptadas fueron ~20/s, igual al límite, y las Lambdas respondieron
+sin errores. Los 429 son el throttling funcionando como protección de costo y backend,
+no un fallo de la capa serverless. Para medir la escala de las Lambdas con 50 usuarios
+habría que subir el límite durante la prueba y revisar la concurrencia de Lambda de la cuenta.
 ## 7. Escalabilidad del Fog (simulador)
 
 Celulares virtuales con `tools/simulador.py` en modo sacudida (30 s, evento a los 15 s),
