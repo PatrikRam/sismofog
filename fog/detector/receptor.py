@@ -4,8 +4,10 @@ import time
 
 from config import (
     ALLOWED_DEVICES,
+    SENSORCAST_ACCELEROMETER_TYPE,
     SENSORCAST_CLIENT_PREFIX,
     SENSORCAST_SENSOR_TYPE,
+    SENSORCAST_SOURCE_ACCELEROMETER,
 )
 from models import AccelerationSample
 
@@ -172,8 +174,13 @@ def parse_sensorcast_message(
     if type(sensor_type) is not int:
         raise ValidationError("Invalid sensor type")
 
-    # Ignore sensors other than linear acceleration.
-    if sensor_type != SENSORCAST_SENSOR_TYPE:
+    # Linear Acceleration se usa tal cual; Accelerometer trae gravedad y se
+    # marca con otra fuente para que el detector se la reste. El resto se ignora.
+    if sensor_type == SENSORCAST_SENSOR_TYPE:
+        source = "sensorcast"
+    elif sensor_type == SENSORCAST_ACCELEROMETER_TYPE:
+        source = SENSORCAST_SOURCE_ACCELEROMETER
+    else:
         return []
 
     if data.get("sensor") != sensor_name:
@@ -192,7 +199,7 @@ def parse_sensorcast_message(
         x=x,
         y=y,
         z=z,
-        source="sensorcast",
+        source=source,
         source_timestamp=source_timestamp,
         received_monotonic_ns=received_monotonic_ns,
     )

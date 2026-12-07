@@ -16,6 +16,7 @@ from config import (
 from consenso import ConsensusDetector, ConsensusResult
 from deduplicacion import SampleDeduplicator
 from eventos import EventPublisher
+from gravedad import GravedadManager
 from receptor import ValidationError, parse_message
 from salud import EstadoDetector, servidor_salud  #importado de salud.py
 from sta_lta import StaLtaManager
@@ -32,6 +33,7 @@ sta_lta_manager = StaLtaManager()
 consensus_detector = ConsensusDetector()
 event_publisher = EventPublisher()
 deduplicator = SampleDeduplicator()
+gravedad_manager = GravedadManager()
 
 
 # Device state
@@ -53,6 +55,7 @@ def reset_detector_state():
     consensus_detector.reset()
     event_publisher.reset()
     deduplicator.reset()
+    gravedad_manager.reset()
     devices.clear()
 
 
@@ -115,6 +118,7 @@ def monitor_devices(client: mqtt.Client):
 
         sta_lta_manager.remove_device(device_id)
         deduplicator.remove_device(device_id)
+        gravedad_manager.remove_device(device_id)
 
         logger.info(
             "DEVICE STATE RESET | Device: %s",
@@ -256,6 +260,9 @@ def on_message(client, userdata, message):
 
         state.last_seen_ns = sample.received_monotonic_ns
         state.sample_count += 1
+
+        # Accelerometer (con gravedad) -> aceleración lineal
+        sample = gravedad_manager.process(sample)
 
         if state.sample_count == 1 or state.sample_count % 250 == 0:
             logger.info(
