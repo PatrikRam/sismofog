@@ -169,6 +169,20 @@ Para observar los cambios durante las pruebas se utilizó un intervalo de heartb
 
 Los escenarios funcionales previstos fueron aprobados sin conexión a AWS real. Durante el cierre final, detector terminó con código 137 y Docker no registró `OOMKilled`; la causa exacta sigue pendiente de revisión. Sincronizador, eventos-local y Mosquitto terminaron con código 0.
 
+### Integración con AWS real (Fase 3)
+
+Se completaron las pruebas de integración entre los servicios Fog
+y la infraestructura desplegada en AWS.
+
+Se validaron la autenticación, los heartbeats, la persistencia
+en DynamoDB, las notificaciones SNS, la recuperación ante
+pérdida de conectividad, la idempotencia y la supervisión
+del nodo y del detector mediante la Lambda vigía.
+
+Los procedimientos, resultados, evidencias y limitaciones
+se encuentran en el documento
+[Pruebas de integración Fog–AWS](../PRUEBAS_INTEGRACION_AWS.md).
+
 ## Docker
 
 El Dockerfile utiliza Python 3.12-slim y dispone de una etapa base compartida y dos etapas de destino:
@@ -228,7 +242,7 @@ El workflow `.github/workflows/ci.yml` se adaptó para instalar las dependencias
 
 Se conservaron el trigger `pull_request` y las validaciones de Terraform existentes.
 
-Las comprobaciones locales acumulan 262 pruebas aprobadas por servicio (26 detector, 69 eventos-local, 126 sincronizador y 41 Cloud con Moto). Se verificaron la sintaxis YAML, las dependencias, Ruff global y las construcciones Docker. No representan una única ejecución del workflow: la validación en GitHub Actions queda pendiente de un pull request coordinado con el equipo.
+Las comprobaciones locales acumulan 262 pruebas aprobadas por servicio (26 detector, 69 eventos-local, 126 sincronizador y 41 Cloud con Moto). Se verificaron la sintaxis YAML, las dependencias, Ruff global y las construcciones Docker. No representan una única ejecución del workflow. Posteriormente, se verificó la ejecución satisfactoria de los tres jobs de GitHub Actions mediante el pull request de integración de la fase 2.
 
 ## Precauciones para la integración Cloud
 
@@ -252,4 +266,7 @@ Un lote compuesto completamente por eventos rechazados puede bloquear el procesa
 
 Actualmente no se interpreta la cabecera HTTP `Retry-After`.
 
-La comunicación interna y los escenarios de caída y recuperación descritos se validaron en Docker con Cloud simulado. Permanecen pendientes la ejecución remota de CI, la revisión del cierre del detector, la integración con AWS real (incluidas persistencia y alertas de la vigía) y la validación del flujo completo con los celulares físicos y la alarma local.
+La comunicación interna y los escenarios de caída y recuperación se validaron inicialmente en Docker con Cloud simulado.
+Posteriormente, durante la fase 3, se completaron satisfactoriamente las pruebas de integración con AWS real, incluidas la persistencia, la sincronización offline, la idempotencia y las alertas de la vigía.
+
+Permanece pendiente la determinación de la causa del código de salida 137 observado anteriormente en el detector, así como la validación del flujo completo con los tres celulares físicos y la alarma local, correspondiente a la fase 4.
